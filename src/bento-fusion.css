@@ -1,0 +1,325 @@
+/* ==========================================================================
+   「契行」Aceternity Glowing Effect × React Bits Magic Bento Fusion System
+   - Zero 3D tilt, zero hover bounce, pure obsidian double-hairline craft
+   ========================================================================== */
+
+.fx-tone-gold { --fx-glow-rgb: 245, 201, 115; }
+.fx-tone-emerald { --fx-glow-rgb: 52, 211, 153; }
+.fx-tone-champagne { --fx-glow-rgb: 234, 199, 130; }
+.fx-tone-slate { --fx-glow-rgb: 148, 163, 184; }
+
+/* Cursor Enterprise-style double-hairline obsidian surface + proximity rim glow */
+.fx-glow-card {
+  --fx-glow-rgb: 245, 201, 115;
+  --fx-mx: -999px;
+  --fx-my: -999px;
+  --fx-go: 0;
+  position: relative !important;
+  overflow: hidden;
+  background: linear-gradient(180deg, #13151b 0%, #0e1015 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.085) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.065),
+    inset 0 0 0 4px rgba(8, 9, 13, 0.55),
+    inset 0 0 0 5px rgba(255, 255, 255, 0.035) !important;
+}
+
+.fx-glow-card.fx-tone-emerald { --fx-glow-rgb: 52, 211, 153; }
+.fx-glow-card.fx-tone-champagne { --fx-glow-rgb: 234, 199, 130; }
+.fx-glow-card.fx-tone-slate { --fx-glow-rgb: 148, 163, 184; }
+
+.fx-glow-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: var(--fx-go);
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    340px circle at var(--fx-mx) var(--fx-my),
+    rgba(var(--fx-glow-rgb), 0.075),
+    transparent 68%
+  );
+}
+
+.fx-glow-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: var(--fx-go);
+  transition: opacity 220ms ease;
+  background: radial-gradient(
+    250px circle at var(--fx-mx) var(--fx-my),
+    rgba(var(--fx-glow-rgb), 0.78),
+    rgba(var(--fx-glow-rgb), 0.16) 44%,
+    transparent 74%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.fx-glow-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ==========================================================================
+   React Bits Magic Bento Micro-Visualizations (Replaces flat 3px bars)
+   ========================================================================== */
+
+/* 6-bar rounded vertical micro-bar chart (5 graphite + 1 glowing highlight) */
+.fx-micro-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 5px;
+  height: 36px;
+  padding-top: 4px;
+}
+
+.fx-micro-bars i {
+  display: block;
+  flex: 1;
+  min-width: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.11);
+  transition: height 280ms ease, background-color 220ms ease;
+}
+
+.fx-micro-bars i.hi-amber {
+  background: linear-gradient(180deg, #fce2a6 0%, #df9d30 100%);
+  box-shadow: 0 0 12px rgba(245, 184, 72, 0.36);
+}
+
+.fx-micro-bars i.hi-emerald {
+  background: linear-gradient(180deg, #a7f3d0 0%, #10b981 100%);
+  box-shadow: 0 0 12px rgba(52, 211, 153, 0.36);
+}
+
+.fx-micro-bars i.hi-rose {
+  background: linear-gradient(180deg, #fecaca 0%, #ef4444 100%);
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.36);
+}
+
+.fx-micro-bars i.hi-champagne {
+  background: linear-gradient(180deg, #faecc4 0%, #cfa04e 100%);
+  box-shadow: 0 0 12px rgba(234, 199, 130, 0.36);
+}
+
+/* Silky SVG Sparkline Area Chart */
+.fx-micro-spark {
+  display: block;
+  width: 100%;
+  height: 36px;
+  overflow: visible;
+}
+
+/* Recessed mini status pill list (like Magic Bento Security/Status module) */
+.fx-mini-status-stack {
+  display: grid;
+  gap: 5px;
+}
+
+.fx-mini-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: rgba(8, 9, 13, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.70);
+}
+
+.fx-mini-status-row b {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #f4d28b;
+}
+
+.fx-mini-status-row b.em {
+  color: #6ee7b7;
+}
+
+/* React Bits Automation-style Recessed Step Trail inside Contract Cards */
+.fx-step-trail {
+  margin-top: 10px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: rgba(8, 9, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  display: grid;
+  gap: 6px;
+}
+
+.fx-step-node {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.42);
+}
+
+.fx-step-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fx-step-ico {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 9px;
+  font-weight: 700;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.03);
+  color: transparent;
+}
+
+.fx-step-node.done {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.fx-step-node.done .fx-step-ico {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.16);
+  color: #6ee7b7;
+}
+
+.fx-step-node.current {
+  color: #f7deb0;
+  font-weight: 600;
+}
+
+.fx-step-node.current .fx-step-ico {
+  border-color: rgba(245, 184, 72, 0.65);
+  background: rgba(245, 184, 72, 0.22);
+  color: #fde2a3;
+  box-shadow: 0 0 8px rgba(245, 184, 72, 0.42);
+}
+
+.fx-step-node.current.em {
+  color: #9bf2cf;
+}
+
+.fx-step-node.current.em .fx-step-ico {
+  border-color: rgba(52, 211, 153, 0.65);
+  background: rgba(52, 211, 153, 0.22);
+  color: #a7f3d0;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.42);
+}
+
+.fx-step-meta {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.36);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Spotlight Row Sweep + 2px Left Luminous Needle (Tables & Archive Lists)
+   ========================================================================== */
+.fx-spot-row {
+  --fx-rx: 50%;
+  --fx-row-rgb: 245, 201, 115;
+  position: relative;
+  transition: background-color 160ms ease;
+}
+
+.fx-spot-row.fx-row-emerald { --fx-row-rgb: 52, 211, 153; }
+.fx-spot-row.fx-row-champagne { --fx-row-rgb: 234, 199, 130; }
+
+.fx-spot-row:hover {
+  background: radial-gradient(
+    520px circle at var(--fx-rx) 50%,
+    rgba(var(--fx-row-rgb), 0.075),
+    rgba(255, 255, 255, 0.014) 72%
+  ) !important;
+}
+
+/* Brushed Champagne-Gold Metallic Version Plate (Archive Vault) */
+.fx-gold-plate {
+  background: linear-gradient(
+    135deg,
+    rgba(246, 214, 146, 0.22) 0%,
+    rgba(176, 134, 62, 0.11) 52%,
+    rgba(255, 236, 186, 0.26) 100%
+  ) !important;
+  border: 1px solid rgba(235, 198, 122, 0.44) !important;
+  color: #f8dfa4 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 220, 0.26) !important;
+}
+
+/* Unified Dark Frosted Global Feedback Bars & Offline AI Pill */
+.lw-status.offline {
+  color: rgba(255, 255, 255, 0.56) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+.lw-status.offline i {
+  background: #f59e0b !important;
+  box-shadow: 0 0 6px rgba(245, 158, 11, 0.55) !important;
+}
+
+.app .message.error {
+  background: rgba(248, 113, 113, 0.12) !important;
+  border: 1px solid rgba(248, 113, 113, 0.28) !important;
+  color: #fecaca !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  backdrop-filter: blur(12px);
+}
+.app .message.notice {
+  background: rgba(52, 211, 153, 0.11) !important;
+  border: 1px solid rgba(52, 211, 153, 0.28) !important;
+  color: #a7f3d0 !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  backdrop-filter: blur(12px);
+}
+.app .message .plain {
+  color: inherit !important;
+  opacity: 0.78;
+}
+.app .message .plain:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  opacity: 1;
+}
+
+/* React Bits Shiny Text — High-Contrast 120deg Chrome-Gold Light Sweep for 「墨律」 */
+.fx-shiny-brand {
+  display: inline-block;
+  background: linear-gradient(
+    115deg,
+    #b7aa93 0%,
+    #b7aa93 42%,
+    #ffffff 50%,
+    #b7aa93 58%,
+    #b7aa93 100%
+  ) !important;
+  background-size: 300% 100% !important;
+  background-repeat: no-repeat !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  color: transparent !important;
+  animation: fxShinyBrandSweep 2.8s ease-in-out infinite;
+}
+
+@keyframes fxShinyBrandSweep {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0% 0; }
+}

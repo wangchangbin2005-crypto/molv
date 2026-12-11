@@ -1,0 +1,62 @@
+.tracking-page,.revision-page {max-width:1360px;margin:auto;min-width:0}
+.tracking-head,.revision-head,.revision-tools,.card-meta,.track-lane>header,.track-card footer {display:flex;align-items:center;gap:12px}
+.tracking-head,.revision-head,.revision-tools,.card-meta,.track-card footer {justify-content:space-between}
+.tracking-head {padding:21px 24px;border-radius:11px;background:linear-gradient(105deg,#193647,#284f5b);color:#fff}
+.tracking-head h1,.revision-head h1 {margin:0;font-size:clamp(25px,2.4vw,36px);letter-spacing:.01em;line-height:1.3}
+.tracking-head h1 {color:#fff}
+.tracking-head p,.revision-head p {margin:6px 0 0;font-size:13px}
+.tracking-head p {color:#d1e4e6}
+.track-search input,.revision-tools input {font-size:13px;width:clamp(185px,18vw,260px)}
+.track-search input {background:#f8fcfc;border-color:#d2dddd}
+.tracking-board {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px;align-items:start}
+.track-lane {--accent:#955732;--fill:#f5eee8;border-radius:10px;background:var(--fill);border:1px solid #dfdbd2;padding:0 10px 10px;min-width:0}
+.track-lane.pending {--accent:#326481;--fill:#eaf1f4;border-color:#d2dee2}
+.track-lane.cleared {--accent:#44735e;--fill:#eaf1eb;border-color:#d3dfd5}
+.track-lane>header {color:var(--accent);padding:15px 3px;gap:8px}
+.track-lane h2 {font-size:16px;color:inherit}.track-lane>header>span {margin-left:auto;background:#ffffffb3;border-radius:5px;padding:1px 7px;font:600 13px/1.5 Consolas,monospace}
+.track-card {min-width:0;padding:13px 14px;background:white;border:1px solid #dce1dc;border-radius:7px;box-shadow:0 2px 3px #1a363308}
+.track-card+.track-card {margin-top:8px}
+.card-meta {gap:6px;color:#52636b;font-size:12px}.card-meta span {color:var(--accent);font-weight:600}
+.card-meta span::before {content:"";display:inline-block;background:var(--accent);width:6px;height:6px;border-radius:50%;margin-right:6px}
+.track-card h3,.revision-paper h2 {margin:9px 0 3px}
+.track-card h3 button,.paper-title h2 button,.track-history button,.text-action {border:0;background:transparent;text-align:left;color:inherit;font-weight:inherit;padding:0;overflow-wrap:anywhere}
+.track-card h3 button:hover,.paper-title h2 button:hover,.track-history button:hover,.text-action:hover {text-decoration:underline}
+.track-card p,.paper-title p {font-size:13px;color:#55665e;margin:3px 0}
+.track-card footer {margin-top:13px;border-top:1px solid #e6eae5;padding-top:9px;flex-wrap:wrap;font-size:12px}
+.track-card footer small,.track-history time {color:#5c6d70;font-size:11px;font-variant-numeric:tabular-nums}
+.track-card .text-action {margin-left:auto;color:#315b6b;font-weight:650}
+.lane-empty {padding:15px;margin:0;border:1px dashed #b5c6bd;border-radius:6px;text-align:center;color:#53675b;font-size:13px}
+.track-history {margin-top:18px;padding:17px 20px;border:1px solid #dce1d9;border-radius:9px;background:#fff}
+.track-history h2 {font-size:16px;margin:0 0 15px}
+.track-history ol {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;padding:0;margin:0}
+.track-history li {border-top:2px solid #d1dcdb;position:relative;padding:10px 10px 0 0;min-width:0}
+.track-history li:before {content:"";position:absolute;top:-5px;background:#748b90;border:2px solid white;border-radius:50%;width:6px;height:6px}
+.track-history li:first-child:before {background:#25607a}.track-history button {display:block;font-size:13px;font-weight:650;margin-top:5px}.track-history small {display:block;color:#596a61;font-weight:400;margin-top:3px}
+.revision-head {padding:7px 0 19px;border-bottom:2px solid #833f30;margin-bottom:15px}
+.revision-head h1 {font-family:"Songti SC",SimSun,serif;color:#4a3129}
+.revision-head p,.revision-empty p {color:#6f665e}
+.revision-head .secondary {font-size:13px;color:#754330;border-color:#cab7a9}
+.revision-tools {padding:0 0 11px;flex-wrap:wrap}
+.revision-tools>div {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.revision-tools button {background:transparent;color:#65584e;border:0;border-radius:6px;padding:7px 10px;font-size:13px}
+.revision-tools button[aria-pressed=true] {background:#764636;color:white}
+.revision-tools small {font:600 12px Consolas,monospace;margin-left:3px}
+.revision-paper {display:grid;grid-template-columns:minmax(190px,.85fr) minmax(0,2fr);border:1px solid #dfd8ca;border-left:4px solid #a55840;border-radius:8px;overflow:hidden;background:#fffdfa;margin:0 0 12px}
+.revision-paper.draft {border-left-color:#6c8068}
+.paper-title,.paper-notes {min-width:0;padding:16px 20px}
+.paper-title {background:#f5f0e5;border-right:1px dashed #cfc3af}
+.paper-label {color:#854b36;font-size:12px;font-weight:650;display:flex;align-items:center;gap:6px}
+.paper-title h2 {font-size:18px;color:#392e25}
+.paper-title code {display:block;overflow-wrap:anywhere;color:#726b61;font:11px/1.5 Consolas,monospace;margin-top:8px}
+.paper-notes h3 {font-size:14px;color:#55453b}
+.paper-notes h3 small {margin-left:5px;color:#815944;font-size:12px;font-weight:normal}
+.paper-notes ul {padding:0;list-style:none;margin:6px 0}
+.paper-notes li {display:flex;align-items:baseline;gap:9px;padding:3px 0;font-size:13px;line-height:1.6}
+.paper-notes li span {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.paper-notes li b {font-weight:500;flex:none;color:#8a5539}
+.paper-notes p {font-size:13px;color:#625a52}
+.paper-action {background:#f7ede5;color:#794431;border:1px solid #e0c6b8;border-radius:5px;padding:6px 11px;font-size:13px;font-weight:650;margin-top:6px}
+.paper-action:hover {background:#efded2}
+.revision-empty {border:1px dashed #cec1b1;border-radius:8px;text-align:center;padding:25px}
+@media(max-width:1000px){.tracking-board{gap:8px}.track-lane{padding-inline:7px}.track-card{padding:10px}.track-card footer{gap:5px}.track-history ol{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+@media(max-width:760px){.tracking-board{grid-template-columns:minmax(0,1fr)}.tracking-head{align-items:flex-start;flex-direction:column;padding:16px}.track-search,.track-search input{width:100%}.revision-paper{grid-template-columns:minmax(0,1fr)}.paper-title{border-right:0;border-bottom:1px dashed #cfc3af}.paper-title,.paper-notes{padding:12px 14px}.revision-tools input{width:100%}.revision-head{align-items:flex-start}.track-history{padding:14px}}

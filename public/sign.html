@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>墨律 · 电子签署室</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #242426;
+      --subtle: #65605a;
+      --rule: #ded7ca;
+      --paper: #fffdf8;
+      --accent: #705023;
+      --serif: "Noto Serif SC", "Songti SC", SimSun, serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: #f2efe8; color: var(--ink); font: 15px/1.6 "Microsoft YaHei UI", "PingFang SC", sans-serif; }
+    .masthead { background: #16171d; border-bottom: 1px solid #615034; color: #f5f0e8; }
+    .masthead-inner { display: flex; align-items: center; gap: 11px; max-width: 1296px; margin: auto; padding: 12px clamp(16px, 3vw, 36px); }
+    .seal { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #775b31; border-radius: 7px; color: #f3c779; font: 700 20px/1 var(--serif); }
+    .masthead strong { font-size: 17px; }
+    .masthead .brand-sub { color: #c7c3ba; font-size: 13px; padding-left: 11px; border-left: 1px solid #59544c; }
+    .lang-pill { margin-left: auto; display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(214,184,128,0.32); gap: 2px; }
+    .lang-pill button { border: 0; background: transparent; color: #c7c3ba; font-size: 11.5px; font-weight: 600; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
+    .lang-pill button.on { background: rgba(228,196,134,0.26); color: #f6dca8; }
+    main { max-width: 1296px; padding: clamp(16px, 3vw, 36px); margin: auto; }
+    .identity { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; padding: 0 0 14px; border-bottom: 1px solid #d7cbb7; }
+    .identity h1 { margin: 0 0 4px; font: 700 clamp(23px, 3.1vw, 35px)/1.4 var(--serif); overflow-wrap: anywhere; }
+    #meta { margin: 0; color: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
+    #version { padding: 5px 10px; border: 1px solid #d9c6a2; border-radius: 6px; background: #f8f1e3; color: #624518; font-weight: 650; font-size: 13px; }
+    .room { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); align-items: start; gap: clamp(14px, 2vw, 24px); margin-top: 20px; }
+    #paper, #form { min-width: 0; background: var(--paper); border: 1px solid var(--rule); box-shadow: 0 10px 24px -18px #52483a; }
+    #paper { padding: clamp(18px, 3.4vw, 48px); border-radius: 3px; }
+    #form { padding: clamp(16px, 2.1vw, 26px); border-radius: 10px; border-top: 3px solid #ab8146; position: sticky; top: 16px; }
+    .paper-head { text-align: center; padding-bottom: 15px; margin-bottom: 22px; border-bottom: 1px solid #cbb99b; }
+    .paper-head h2 { margin: 0 0 6px; font: 700 clamp(20px, 2.3vw, 29px)/1.5 var(--serif); overflow-wrap: anywhere; }
+    #paper-meta { margin: 0; color: var(--subtle); font-size: 12px; overflow-wrap: anywhere; }
+    .clause-nav { display: flex; align-items: center; gap: 10px; margin: 0 0 20px; font-size: 13px; color: var(--subtle); }
+    .clause-nav select { flex: 1; min-width: 0; width: 100%; }
+    .clause { scroll-margin-top: 16px; }
+    .clause + .clause { margin-top: 20px; }
+    .clause h3 { margin: 0 0 6px; color: #28241e; font: 700 16px/1.55 var(--serif); }
+    .clause p { margin: 0; font: 16px/1.9 var(--serif); white-space: pre-wrap; overflow-wrap: anywhere; }
+    #attachments { border-top: 1px solid var(--rule); margin-top: 27px; padding-top: 17px; }
+    #attachments h2 { font: 700 20px/1.4 var(--serif); margin: 0 0 16px; }
+    .form-head { padding-bottom: 14px; border-bottom: 1px solid #e9e3d8; margin-bottom: 16px; }
+    .form-head h2 { margin: 0 0 4px; font: 700 22px/1.4 var(--serif); }
+    .form-head p { margin: 0; color: var(--subtle); font-size: 13px; overflow-wrap: anywhere; }
+    input, select, button { font: inherit; }
+    input[type=text], select { border: 1px solid #d0c7b7; border-radius: 6px; padding: 8px 10px; color: var(--ink); background: #fff; }
+    .name-label { display: grid; gap: 5px; font-weight: 600; font-size: 14px; }
+    .name-label input { width: 100%; font-weight: 400; }
+    .pad-title { display: flex; align-items: center; justify-content: space-between; margin: 15px 0 6px; gap: 8px; font-size: 14px; }
+    .pad-title button { padding: 4px 6px; border: 0; background: transparent; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+    .signature-pad { position: relative; }
+    canvas {
+      display: block; width: 100%; height: auto; aspect-ratio: 3; border: 1px solid #ccbda4; border-radius: 6px;
+      background: linear-gradient(transparent 75%, #d9ccb5 75% 76%, transparent 76%), #faf7ee;
+      cursor: crosshair; touch-action: none;
+    }
+    .pad-hint { margin: 5px 0 0; color: var(--subtle); font-size: 12px; }
+    .agree-row { display: flex; align-items: flex-start; gap: 9px; margin: 16px 0 12px; padding: 10px; border-radius: 6px; background: #f5f1e7; font-size: 13px; cursor: pointer; }
+    .agree-row input { flex: none; margin: 4px 0 0; accent-color: var(--accent); }
+    button { cursor: pointer; }
+    button[type=submit] { width: 100%; padding: 10px; border: 1px solid #302617; border-radius: 7px; background: #24201b; color: #f9e2b5; font-weight: 700; }
+    button[type=submit]:hover:not(:disabled) { background: #403223; }
+    button:disabled { opacity: .56; cursor: default; }
+    #error:empty, #message:empty, #complete:empty { display: none; }
+    #error, #message, #complete { margin: 12px 0 0; padding: 10px 12px; border-radius: 6px; background: #fbede8; color: #822e23; }
+    #complete { background: #e7f0e9; color: #244e3d; }
+    :focus-visible { outline: 2px solid #9d6b25; outline-offset: 2px; }
+    @media (max-width: 820px) { .room { grid-template-columns: minmax(0, 1fr); } #form { position: static; } }
+    @media (max-height: 690px) { #form { position: static; } }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <img src="/favicon.svg" alt="" width="34" height="34" style="display:block;border-radius:7px;" aria-hidden="true">
+      <strong id="brand-name">墨律</strong>
+      <span id="brand-sub" class="brand-sub">合同签署</span>
+      <div class="lang-pill" role="group" aria-label="Language switch">
+        <button type="button" id="lang-zh">中</button>
+        <button type="button" id="lang-en">EN</button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="identity" aria-labelledby="title">
+      <div><h1 id="title">正在核验签署邀请</h1><p id="meta"></p></div>
+      <span id="version" hidden></span>
+    </section>
+    <p id="error" role="alert"></p>
+    <p id="complete" role="status"></p>
+    <div class="room">
+      <article id="paper" hidden>
+        <header class="paper-head"><h2 id="paper-title">合同正文</h2><p id="paper-meta"></p></header>
+        <label class="clause-nav">定位条款<select id="clause-nav"><option value="">选择条款或附件</option></select></label>
+        <div id="clauses"></div>
+        <section id="attachments" hidden><h2>合同附件</h2><div id="attachment-items"></div></section>
+      </article>
+      <form id="form" hidden aria-labelledby="form-title">
+        <div class="form-head"><h2 id="form-title">签署确认</h2><p id="signer"></p></div>
+        <label class="name-label">签署人姓名<input type="text" id="name" required maxlength="80" autocomplete="name" placeholder="请输入邀请中的姓名"></label>
+        <div class="pad-title"><strong>手写签名</strong><button type="button" id="clear" disabled>清除签名</button></div>
+        <canvas width="600" height="200" aria-label="手写签名区域" aria-describedby="pad-hint"></canvas>
+        <p id="pad-hint" class="pad-hint">在签名框内使用鼠标或触屏书写。</p>
+        <label class="agree-row"><input type="checkbox" id="agree" required><span>我已阅读并同意签署此版本的合同正文及全部附件。</span></label>
+        <button type="submit">确认签署本版合同</button>
+        <p id="message" role="alert"></p>
+      </form>
+    </div>
+  </main>
+  <script type="module">
+    const by = id => document.getElementById(id);
+    const token = location.hash.slice(1);
+    let lang = 'zh';
+    try { if (localStorage.getItem('molu-locale') === 'en') lang = 'en'; } catch {}
+    let dict = {};
+    async function loadDict() {
+      if (Object.keys(dict).length) return;
+      try { const r = await fetch('/i18n-en.json'); if (r.ok) dict = await r.json(); } catch {}
+    }
+    const tr = s => {
+      if (lang !== 'en' || !s) return s;
+      const t = String(s).trim();
+      return dict[t] || t;
+    };
+    const isEn = () => lang === 'en';
+    function applyStaticI18n() {
+      document.documentElement.lang = isEn() ? 'en' : 'zh-CN';
+      document.title = isEn() ? 'MoLv · E-Signing Room' : '墨律 · 电子签署室';
+      by('brand-name').textContent = isEn() ? 'MoLv' : '墨律';
+      by('brand-sub').textContent = isEn() ? 'E-Signing Room' : '合同签署';
+      by('lang-zh').classList.toggle('on', !isEn());
+      by('lang-en').classList.toggle('on', isEn());
+      by('form-title').textContent = isEn() ? 'Signing Confirmation' : '签署确认';
+      by('name').placeholder = isEn() ? 'Enter invited signatory name' : '请输入邀请中的姓名';
+      by('name').previousSibling.textContent = isEn() ? 'Signatory Name' : '签署人姓名';
+      by('clear').previousElementSibling.textContent = isEn() ? 'Handwritten Signature' : '手写签名';
+      by('clear').textContent = isEn() ? 'Clear' : '清除签名';
+      by('pad-hint').textContent = isEn() ? 'Sign inside the box using mouse or touch.' : '在签名框内使用鼠标或触屏书写。';
+      by('agree').nextElementSibling.textContent = isEn() ? 'I have read and agree to sign this contract version and all exhibits.' : '我已阅读并同意签署此版本的合同正文及全部附件。';
+      by('form').querySelector('[type=submit]').textContent = isEn() ? 'Confirm & Sign Contract' : '确认签署本版合同';
+      by('clause-nav').previousSibling.textContent = isEn() ? 'Jump to Clause' : '定位条款';
+      if (by('clause-nav').options[0]) by('clause-nav').options[0].textContent = isEn() ? 'Select clause or exhibit' : '选择条款或附件';
+      const attH2 = by('attachments').querySelector('h2');
+      if (attH2) attH2.textContent = isEn() ? 'Exhibits' : '合同附件';
+    }
+    function renderRoom() {
+      applyStaticI18n();
+      if (!room) return;
+      const d = room.document;
+      by('title').textContent = tr(d.title);
+      by('meta').textContent = isEn()
+        ? 'Contract ID ' + d.contract + ' · ' + (room.side === 0 ? 'Initiator Signing' : tr(d.party) + ' Signing')
+        : '合同编号 ' + d.contract + ' · ' + (room.side === 0 ? '发起方签署' : d.party + '签署');
+      by('version').textContent = (isEn() ? 'Signed V' : '签署版 V') + d.version;
+      by('version').hidden = false;
+      by('paper-title').textContent = tr(d.title);
+      by('paper-meta').textContent = isEn()
+        ? d.clauses.length + ' Clauses · ' + d.attachments.length + ' Exhibits'
+        : d.clauses.length + ' 条正文 · ' + d.attachments.length + ' 份附件';
+      by('signer').textContent = (isEn() ? 'Invited Signatory: ' : '受邀签署人 ') + tr(room.name);
+      by('clauses').innerHTML = '';
+      by('attachment-items').innerHTML = '';
+      while (by('clause-nav').options.length > 1) by('clause-nav').remove(1);
+      for (const [group, items, host] of [['clause', d.clauses, 'clauses'], ['attachment', d.attachments, 'attachment-items']]) {
+        for (const [i, row] of items.entries()) {
+          const block = document.createElement('section');
+          const heading = document.createElement('h3');
+          const body = document.createElement('p');
+          block.id = group + '-' + i;
+          block.className = 'clause';
+          const label = group === 'attachment'
+            ? (isEn() ? 'Exhibit ' : '附件 ') + row.id
+            : row.id === '0' ? '' : (isEn() ? 'Clause ' + row.id : '第 ' + row.id + ' 条');
+          heading.textContent = label ? label + '  ' + tr(row.heading) : tr(row.heading);
+          body.textContent = tr(row.text);
+          block.append(heading, body);
+          by(host).append(block);
+          by('clause-nav').add(new Option(heading.textContent, block.id));
+        }
+      }
+      by('attachments').hidden = !d.attachments.length;
+    }
+    async function switchLang(next) {
+      lang = next;
+      try { localStorage.setItem('molu-locale', next); } catch {}
+      if (lang === 'en') await loadDict();
+      renderRoom();
+    }
+    by('lang-zh').onclick = () => switchLang('zh');
+    by('lang-en').onclick = () => switchLang('en');
+    if (lang === 'en') await loadDict();
+    applyStaticI18n();
+    async function post(action, fields = {}) {
+      const r = await fetch('/api/sign-room/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        cache: 'no-store',
+        body: JSON.stringify({ token, ...fields }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw Error(typeof data.detail === 'string' ? data.detail : (isEn() ? 'Please check signing details' : '请检查签署内容'));
+      return data;
+    }
+    let room;
+    try {
+      room = await post('read');
+      renderRoom();
+      by('clause-nav').onchange = e => {
+        const clause = by(e.target.value);
+        if (clause) clause.scrollIntoView({block: 'start'});
+      };
+      by('paper').hidden = false;
+      by('form').hidden = false;
+    } catch (e) {
+      by('title').textContent = isEn() ? 'Signing Invitation Unavailable' : '签署邀请不可用';
+      by('error').textContent = tr(e.message);
+    }
+    const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+    let strokes = [], pointer = null;
+    function point(e) {
+      const r = canvas.getBoundingClientRect();
+      return [
+        Math.max(0, Math.min(600, Math.round((e.clientX - r.left) * 600 / r.width))),
+        Math.max(0, Math.min(200, Math.round((e.clientY - r.top) * 200 / r.height))),
+      ];
+    }
+    canvas.onpointerdown = e => {
+      if (pointer !== null) return;
+      pointer = e.pointerId;
+      canvas.setPointerCapture(pointer);
+      const xy = point(e);
+      strokes.push([xy]);
+      ctx.beginPath();
+      ctx.moveTo(...xy);
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#1b382f';
+    };
+    canvas.onpointermove = e => {
+      if (pointer !== e.pointerId) return;
+      const xy = point(e);
+      strokes.at(-1).push(xy);
+      ctx.lineTo(...xy);
+      ctx.stroke();
+      by('clear').disabled = false;
+    };
+    canvas.onlostpointercapture = () => { pointer = null; };
+    by('clear').onclick = () => {
+      if (pointer !== null) return;
+      strokes = [];
+      ctx.clearRect(0, 0, 600, 200);
+      by('clear').disabled = true;
+      by('message').textContent = '';
+    };
+    by('form').onsubmit = async e => {
+      e.preventDefault();
+      by('message').textContent = '';
+      if (!strokes.some(line => line.some(([x, y]) => x !== line[0][0] || y !== line[0][1]))) {
+        by('message').textContent = '请先在签名框内写下签名。';
+        return;
+      }
+      const button = by('form').querySelector('[type=submit]');
+      button.disabled = true;
+      button.textContent = '正在提交签署…';
+      try {
+        const r = await post('sign', { name: by('name').value, digest: room.digest, consent: by('agree').checked, strokes });
+        by('form').hidden = true;
+        by('complete').textContent = r.complete
+          ? '双方已完成签署，合同已移交履约。'
+          : '你的签署已记录。双方完成签署后，系统将生成签署回执。';
+        window.scrollTo(0, 0);
+      } catch (err) {
+        by('message').textContent = err.message;
+        button.disabled = false;
+        button.textContent = '确认签署本版合同';
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+.material-evidence,.manual-desk{margin:12px 0;padding:12px 15px;background:#f4f6ee;border:1px solid #d9e1d2;border-inline-start:3px solid #79977d;border-radius:6px;color:#274638}
+.material-evidence summary,.retain-note summary{cursor:pointer;font-weight:600;color:#355443}
+.material-evidence blockquote,.manual-desk blockquote,.compare-return blockquote{margin:8px 0;padding:7px 12px;border-left:2px solid #bdac84;background:#fffdf7;font-size:14px;overflow-wrap:anywhere}
+.fact-scroll{max-height:16rem;overflow:auto;margin-top:8px}
+.fact-line{display:grid;gap:4px;width:100%;border:0;border-top:1px solid #d9e1d2;padding:9px 4px;background:transparent;color:#284234;text-align:left;font-weight:400;line-height:1.6;overflow-wrap:anywhere}
+.fact-line small,.kept-risk small{color:#526b58}.fact-line:hover{background:#e8efe4}
+.manual-desk{margin:12px 18px;background:#f6f2e8;border-color:#d9cfb6;border-left-color:#a78959}
+.manual-desk label,.retain-note label{display:grid;gap:5px;margin:8px 0;font-size:14px}.manual-desk select,.manual-desk textarea,.retain-note input{width:100%;min-width:0}
+.manual-desk label.attest{display:flex;align-items:center;gap:8px}.attest input{width:auto}
+.retain-note{min-width:6em;max-width:100%;padding:6px 9px}.retain-note[open]{flex:1 1 100%;background:#f5f5ee}.draft-state{display:block;margin:8px 20px;color:#586a5c;font-size:12px}
+.ap-verification,.kept-risk{border-left:2px solid #b78b4a;padding:5px 10px;background:#faf5e9}.kept-risk{margin:8px 0}
+.ap-file .fact-line{grid-template-columns:minmax(9rem,30%) minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 6px}
+.fact-line:focus-visible,.material-evidence summary:focus-visible{outline:2px solid #346d60;outline-offset:2px}
+.ap-source mark{padding:1px 0;background:#f6df9f;color:#322b14;box-decoration-break:clone}
+.manual-desk:not(:has(.attest)){border:0;border-top:1px solid #e2e4d9;background:transparent;padding:6px 0;margin:6px 18px}
+.manual-desk:not(:has(.attest)) .between strong{font-weight:500;color:#526359;font-size:14px}
+.manual-desk textarea{background:#fffefa;line-height:1.6}
+@media(max-width:720px){.ap-file .fact-line{grid-template-columns:1fr;gap:2px}.manual-desk{margin-inline:10px}.fact-scroll{max-height:13rem}}
