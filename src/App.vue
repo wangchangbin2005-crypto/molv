@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {serviceMessage} from "./serviceMessage"
-import {computed, onMounted, onUnmounted, ref} from 'vue'
+import {computed, nextTick, onMounted, onUnmounted, ref} from 'vue'
+import {locale} from './i18n'
 import type {Job, Analysis, Clause, Contract, ContractSkill, InputAlert, OwnerSection, Role, SkillUsed, SourceFileMeta, WorkItem} from './types'
 import AgentChat from './AgentChat.vue'
 import ApprovalDesk from './ApprovalDesk.vue'
@@ -188,9 +189,63 @@ function draftTaskTitle(t:DraftTask) {
 
 const createMethod=ref<'upload'|'ai'>('ai')
 const policySeed=ref<{title:string;section:string;body:string;applicability:string}|null>(null)
-const draftPaperMode=ref(false)
+const draftPaperMode=ref(true)
+const draftFocusReader=ref(false)
+const draftSplitPx=ref(440)
+const draftDragging=ref(false)
+const recentlyUpdatedClauseId=ref('')
+let updatedFlashTimer: ReturnType<typeof setTimeout> | null = null
+const draftControllers = new Map<string, AbortController>()
 const draftPlaceholderFocus=ref<PlaceholderFocus|null>(null)
 let placeholderNonce = 1
+
+function startDraftResize(e: PointerEvent) {
+  e.preventDefault()
+  draftDragging.value = true
+  const startX = e.clientX
+  const startW = draftSplitPx.value
+  const onMove = (ev: PointerEvent) => {
+    const next = Math.min(640, Math.max(320, startW + (ev.clientX - startX)))
+    draftSplitPx.value = Math.round(next)
+  }
+  const onUp = () => {
+    draftDragging.value = false
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+function focusDraftClause(clauseId: string) {
+  nextTick(() => {
+    const el = document.querySelector(`[data-draft-clause-id="${clauseId}"]`)
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  })
+}
+
+function locateMissingItem(issue: string) {
+  const clauses = activeDraftTask.value.candidate?.clauses || []
+  const hit =
+    clauses.find(c => issue.includes(`第${c.id}条`) || issue.includes(`第 ${c.id} 条`) || (c.heading && issue.includes(c.heading))) ||
+    clauses.find(c => /【[^】]*(?:待确认|待核实|待填写|待补充)[^】]*】|\[TBD\]/i.test(c.text))
+  if (!hit) return
+  const m = hit.text.match(/【[^】]*(?:待确认|待核实|待填写|待补充)[^】]*】|\[TBD\]/i)
+  inspectPlaceholderGuidance(hit, m?.[0] || '【待确认】', sentenceForPlaceholder(hit.text, m?.[0] || ''))
+  focusDraftClause(hit.id)
+}
+
+function stopDraftGeneration() {
+  const task = activeDraftTask.value
+  const ctrl = draftControllers.get(task.id)
+  if (ctrl) {
+    ctrl.abort()
+    draftControllers.delete(task.id)
+  }
+  task.status = 'idle'
+  task.preview = ''
+  task.error = locale.value === 'en' ? 'Drafting stopped. You can refine your prompt or click Retry.' : '已停止生成，可补充需求后点击重试。'
+}
 
 function inspectPlaceholderGuidance(clause: Clause, placeholder: string, sentence: string) {
   const head = `${clause.heading} ${placeholder}`
@@ -653,6 +708,10 @@ function applyDraftFix(id:string,before:string,after:string,issue:string){
   clause.text=clause.text.replace(before,()=>after)
   draft.missing=draft.missing.filter(item=>item!==issue)
   task.carryMissing=false
+  recentlyUpdatedClauseId.value = id
+  if (updatedFlashTimer) clearTimeout(updatedFlashTimer)
+  updatedFlashTimer = setTimeout(() => { recentlyUpdatedClauseId.value = '' }, 3800)
+  focusDraftClause(id)
 }
 async function saveNew(){
   const task=activeDraftTask.value
@@ -679,6 +738,8 @@ async function saveNew(){
 async function prepareNew(){
   const task=activeDraftTask.value
   if(task.status==='generating')return
+  const controller = new AbortController()
+  draftControllers.set(task.id, controller)
   task.preview='';task.status='generating';task.error=''
   try {
     let source=''
@@ -700,14 +761,17 @@ async function prepareNew(){
       }
     }
     const result=await streamRequest<Omit<DraftCandidate,'attachments'>>('/contracts/intake',
-       {source,attachments:attached,brief:task.brief,our_role:task.ourRole,skill_id:task.skillId},text=>task.preview=text)
+       {source,attachments:attached,brief:task.brief,our_role:task.ourRole,skill_id:task.skillId},text=>task.preview=text, controller.signal)
     task.carryMissing=false;task.draftReviewing=false;task.submissionId=crypto.randomUUID()
     task.candidate={...result,attachments:attached,deal_context:task.brief.trim(),source_file:mainSourceFile,input_alerts:allAlerts}
     task.status='ready'
     if(activeDraftId.value===task.id)window.scrollTo(0,0)
   }catch(e){
+    if (controller.signal.aborted) return
     task.status='error'
     task.error=e instanceof Error?e.message:String(e)
+  }finally{
+    draftControllers.delete(task.id)
   }
 }
 const diff = computed(()=> {
@@ -889,6 +953,33 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
           <TwilightBackdrop :dimmed="Boolean(activeDraftTask.candidate)" :active-pulse="hasGeneratingDraft" />
 
           <div class="fs-workspace-main fs-workspace-clean">
+              <!-- Multi-Task Draft Session Tabs -->
+              <div v-if="draftTasks.length > 1 || activeDraftTask.candidate || activeDraftTask.status === 'generating'" class="fs-task-bar">
+                <div class="fs-task-tabs" role="tablist">
+                  <button
+                    v-for="t in draftTasks"
+                    :key="t.id"
+                    type="button"
+                    class="fs-task-tab"
+                    :class="{ active: t.id === activeDraftId }"
+                    @click="activeDraftId = t.id"
+                  >
+                    <i class="fs-task-dot" :class="t.status" aria-hidden="true"></i>
+                    <span>{{ draftTaskTitle(t) }}</span>
+                    <em v-if="t.candidate?.missing?.length" class="fs-task-badge">{{ t.candidate.missing.length }}</em>
+                    <span
+                      v-if="draftTasks.length > 1"
+                      class="fs-task-x"
+                      :title="locale === 'en' ? 'Close task' : '关闭任务'"
+                      @click.stop="closeDraftTask(t.id)"
+                    >×</span>
+                  </button>
+                </div>
+                <button type="button" class="fs-task-new" @click="createDraftTask('ai')">
+                  + {{ locale === 'en' ? 'New Draft' : '新建起草' }}
+                </button>
+              </div>
+
               <form v-if="!activeDraftTask.candidate" :key="activeDraftTask.id" class="intake-fastshot-form" @submit.prevent="prepareNew()">
                 <IntakeComposer
                   v-model:method="activeDraftTask.method"
@@ -903,14 +994,20 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
                   :error="activeDraftTask.error"
                   :preview="activeDraftTask.preview"
                   @configure="configure"
+                  @stop="stopDraftGeneration"
+                  @retry="prepareNew"
                 />
               </form>
 
-              <!-- Unified Twilight Glass Split Workspace (Left Smoked-Glass Co-Pilot | Right Editorial Contract Reader) -->
-              <div v-else :key="'draft-' + activeDraftTask.id" class="fs-draft-stage">
-            <form class="fs-draft-grid" @submit.prevent="saveNew()">
-              <!-- Left Smoked Obsidian Co-Pilot Panel (40%) -->
-              <aside class="fs-draft-left">
+              <!-- Unified Cursor x Claude Split Workspace (Resizable Co-Pilot | Live Editorial Contract Paper) -->
+              <div v-else :key="'draft-' + activeDraftTask.id" class="fs-draft-stage" :class="{ 'is-focus-reader': draftFocusReader, 'is-dragging': draftDragging }">
+            <form
+              class="fs-draft-grid fs-draft-resizable"
+              :style="!draftFocusReader ? { gridTemplateColumns: `${draftSplitPx}px 10px minmax(0, 1fr)` } : { gridTemplateColumns: 'minmax(0, 1fr)' }"
+              @submit.prevent="saveNew()"
+            >
+              <!-- Left Smoked Obsidian Co-Pilot Panel -->
+              <aside v-show="!draftFocusReader" class="fs-draft-left">
                 <div class="fs-dl-top">
                   <button type="button" class="fs-back-pill" :disabled="activeDraftTask.status==='submitting'" @click="activeDraftTask.candidate=null; activeDraftTask.status='idle'">← 重新起草</button>
                   <span v-if="activeDraftTask.candidate.skill_used" class="fs-skill-badge">
@@ -957,6 +1054,25 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
                   <PolicySources :sources="activeDraftTask.candidate.policy_sources||[]" />
                 </div>
 
+                <!-- Quick Click-to-Locate Missing [TBD] Strip -->
+                <div v-if="activeDraftTask.candidate.missing.length" class="fs-tbd-strip">
+                  <div class="fs-tbd-head">
+                    <span>{{ locale === 'en' ? 'Click to locate [TBD] in contract' : '待补充信息 · 点击定位正文' }}</span>
+                    <em>{{ activeDraftTask.candidate.missing.length }}</em>
+                  </div>
+                  <div class="fs-tbd-chips">
+                    <button
+                      v-for="m in activeDraftTask.candidate.missing"
+                      :key="m"
+                      type="button"
+                      class="fs-tbd-chip"
+                      @click="locateMissingItem(m)"
+                    >
+                      {{ m }}
+                    </button>
+                  </div>
+                </div>
+
                 <!-- Interactive Draft Refinement (Dark Smoked Glass Styled) -->
                 <div class="fs-dl-refine">
                   <DraftReview :clauses="activeDraftTask.candidate.clauses" :missing="activeDraftTask.candidate.missing" :busy="activeDraftTask.status==='submitting'" :preview="activeDraftTask.preview" :focus="draftPlaceholderFocus" :suggest="suggestDraftFix"
@@ -986,9 +1102,22 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
                 </div>
               </aside>
 
-              <!-- Right Editorial Contract Reader (Default Smoked-Obsidian Glass, Optional Warm Paper Toggle) -->
+              <!-- Draggable Split Pane Handle -->
+              <div
+                v-show="!draftFocusReader"
+                class="fs-split-handle"
+                role="separator"
+                aria-orientation="vertical"
+                :title="locale === 'en' ? 'Drag to resize (double-click to reset)' : '拖动调整左右宽度（双击恢复默认）'"
+                @pointerdown="startDraftResize"
+                @dblclick="draftSplitPx = 440"
+              >
+                <span class="fs-split-grip" aria-hidden="true"></span>
+              </div>
+
+              <!-- Right Editorial Contract Reader (Default Warm Paper, Focus Reader Toggle) -->
               <section class="fs-draft-right" aria-label="合同草稿正文">
-                <div class="fs-a4-shell" :class="{ paper: draftPaperMode }">
+                <div class="fs-a4-shell" :class="{ paper: draftPaperMode, 'is-focus': draftFocusReader }">
                   <header class="fs-a4-head">
                     <div class="fs-a4-top">
                       <div class="fs-a4-meta">
@@ -996,9 +1125,14 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
                         <span v-if="activeDraftTask.candidate.our_role" class="fs-a4-role">我方 · {{activeDraftTask.candidate.our_role}}</span>
                         <span class="fs-a4-count">共 {{activeDraftTask.candidate.clauses.length}} 条正文</span>
                       </div>
-                      <button type="button" class="fs-mode-toggle" @click="draftPaperMode = !draftPaperMode">
-                        {{ draftPaperMode ? '深色阅读' : '纸面视图' }}
-                      </button>
+                      <div class="fs-a4-tools">
+                        <button type="button" class="fs-mode-toggle" @click="draftFocusReader = !draftFocusReader">
+                          {{ draftFocusReader ? (locale === 'en' ? 'Split View' : '退出专注') : (locale === 'en' ? 'Focus Read' : '专注阅读') }}
+                        </button>
+                        <button type="button" class="fs-mode-toggle" @click="draftPaperMode = !draftPaperMode">
+                          {{ draftPaperMode ? '深色阅读' : '纸面视图' }}
+                        </button>
+                      </div>
                     </div>
                     <h1>{{activeDraftTask.candidate.title}}</h1>
                     <p>相对方：{{activeDraftTask.candidate.party || '相对方待确认'}}</p>
@@ -1008,12 +1142,16 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
                     <article
                       v-for="clause in activeDraftTask.candidate.clauses"
                       :key="clause.id"
+                      :data-draft-clause-id="clause.id"
                       class="fs-a4-clause"
-                      :class="{ focused: draftPlaceholderFocus?.clauseId === clause.id }"
+                      :class="{ focused: draftPlaceholderFocus?.clauseId === clause.id, updated: recentlyUpdatedClauseId === clause.id }"
                     >
                       <h3>
                         <span v-if="clause.id!=='0'" class="fs-cl-tag">第 {{clause.id}} 条</span>
                         <span>{{clause.heading}}</span>
+                        <span v-if="recentlyUpdatedClauseId === clause.id" class="fs-cl-updated-badge">
+                          {{ locale === 'en' ? 'Updated' : '已实时更新' }}
+                        </span>
                       </h3>
                       <p>
                         <template v-for="(seg, idx) in splitPlaceholders(clause.text)" :key="idx">
@@ -1115,7 +1253,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
               <button v-for="item in detailTabs" :key="item.id" type="button" :class="{on:tab===item.id}" @click="tab=item.id">{{item.label}}</button>
             </div>
             <div class="owner-cmd-right">
-              <button v-if="ownerGuide?.action" type="button" class="owner-cmd-cta" :disabled="busy" @click="ownerGuide.action.run()">{{ownerGuide.action.label}} →</button>
+              <button v-if="ownerGuide?.action" type="button" class="owner-cmd-cta" :disabled="busy" @click="ownerGuide.action.run()"><span>{{ownerGuide.action.label}}</span> →</button>
               <a v-if="detail.source_file" class="owner-cmd-ghost" :href="'/api/contracts/'+encodeURIComponent(detail.id)+'/source-file'">上传原件</a>
               <a class="owner-cmd-ghost" :href="'/api/contracts/'+encodeURIComponent(detail.id)+'/export-docx?version='+(shownVersion?.number||version?.number||1)">导出 Word</a>
             </div>
@@ -1152,7 +1290,7 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
               <button v-for="item in detailTabs" :key="item.id" :class="{on:tab===item.id}" @click="tab=item.id">{{item.label}}</button>
             </div>
           </div>
-          <ContractProgress v-if="tab==='progress'" :contract="detail" />
+          <ContractProgress v-if="tab==='progress'" :contract="detail" :viewer-role="role" @navigate="t => { if (t === 'sign' && role === 'owner') showOwnerStep('signing', 'sign'); else tab = t }" />
           <ExternalCompare v-if="tab==='compare'" :contract="detail" :version-number="shownVersion?.number||version?.number||1" :can-import="role==='owner'&&detail.status==='draft'" :busy="busy"
             @adopt="clauses=>act('save_draft',{title:detail!.title,party:detail!.party,kind:detail!.kind,our_role:detail!.our_role||'',clauses,attachments:version!.attachments})" />
           <ContractDraftEditor v-if="tab==='body'&&canOwnerEditCurrent&&editingDraft" :key="detail.id+'-edit-'+detail.rev" :contract="detail" :types="types" :busy="busy"

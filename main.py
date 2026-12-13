@@ -293,7 +293,9 @@ def me():
 
 
 def authorize(role):
-    require(role == me()["role"], "当前账号无权以该角色操作", 403)
+    current_role = me()["role"]
+    allowed = current_role in role if isinstance(role, (tuple, list, set)) else role == current_role
+    require(allowed, "当前账号无权以该角色操作", 403)
 
 
 def model_status():
@@ -317,7 +319,7 @@ def get_model_summary():
     authorize(("owner", "reviewer", "approver", "operator"))
     p = model_settings.active_provider()
     return {
-        "online": bool(p["api_key"]) or p["preset"] == "ollama",
+        "online": bool(p["api_key"]) or agent.modes()["online"] or p["preset"] == "ollama",
         "provider_name": p["name"],
         "model": p["model"],
     }

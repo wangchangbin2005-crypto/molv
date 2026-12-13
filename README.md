@@ -22,6 +22,10 @@ MoLv is a full-stack enterprise contract lifecycle platform engineered to move A
 - **OS-Level Secret Isolation, Local Ollama & Full EN/ZH Bilingual Sync**
   - Encrypts LLM API keys at rest via **Windows DPAPI** (`model_settings.py`) and supports **on-premise Ollama** models so confidential contracts never leave the intranet.
   - Reactive full-stack **English / Chinese** bilingual switching (`src/i18n.ts` + `X-MoLv-Locale` header) synchronizing UI, 51 corporate policy rules, and backend LLM output language.
+- **Production-Grade Interactive Workspaces (`IntakeComposer.vue`, `ContractProgress.vue`, `FulfillmentDesk.vue`)**
+  - **AI Split-Screen Drafting Studio**: Cursor×Claude-style split workspace with 4-step live execution progress, `AbortController`-backed real stop/retry, multi-task draft tabs, resizable warm-ivory A4 preview, and one-click `[TBD]` clause jump anchors.
+  - **5-Stage Visual Approval Rail**: Logistics-style lifecycle tracker with real-time stage timestamps, expandable per-stage audit drawers, and an independent amber return-revision branch track.
+  - **Fulfillment Tri-View Workspace**: Switchable **Task List**, **Clause-Anchored Gantt Timeline** (with dependency chains), and **Monthly Calendar** views paired with urgency quick-filters (`Due Today`, `Due in 7d`, `Overdue`, `AI Candidates`).
 
 ---
 
@@ -46,6 +50,11 @@ Quantifies real system quality: deterministic rule hits, AI direct adoption rate
 | 4×3 Corporate Clause Library (12 Policies · 51 Rules) | Commercial Approval & Version-Locked Sign-Off |
 | :---: | :---: |
 | ![Corporate Clause Library](docs/images/shot_policy_library.jpg) | ![Commercial Approval](docs/images/shot_approval_case.jpg) |
+
+### Fulfillment Tri-View Desk (List · Gantt Timeline · Monthly Calendar)
+Tracks post-sign execution KPIs, urgency quick-filters (`Due Today`, `Due in 7d`, `Overdue`, `AI Candidates`, `Confirmed`), and clause-anchored Gantt timelines with dependency chains.
+
+![Fulfillment Tri-View Gantt Timeline](docs/images/shot_fulfillment_desk.jpg)
 
 ---
 

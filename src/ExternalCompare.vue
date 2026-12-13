@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, ref} from 'vue'
 import type {Clause, Contract} from './types'
+import {locale} from './i18n'
 
 type DiffRow = {
   id: string; heading: string; status: 'same' | 'modified' | 'added' | 'removed'
@@ -72,7 +73,7 @@ async function runCompare() {
     <div class="ext-top">
       <div class="ext-title-block">
         <h2>相对方回传版本比对（防暗改）</h2>
-        <p>上传对方发回的 DOCX / PDF / TXT，或粘贴回传正文，自动与当前 V{{ versionNumber }} 逐条比对差异。</p>
+        <p>{{ locale === 'en' ? `Upload the counterparty's returned DOCX / PDF / TXT or paste the full text to compare clause-by-clause against current V${versionNumber}.` : `上传对方发回的 DOCX / PDF / TXT，或粘贴回传正文，自动与当前 V${versionNumber} 逐条比对差异。` }}</p>
       </div>
       <label class="ext-upload-btn" :class="{ disabled: loading || busy }">
         <input type="file" accept=".docx,.pdf,.txt,.md" :disabled="loading || busy" @change="pickFile">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { locale } from './i18n'
 import type { ContractSkill } from './types'
 
 const props = defineProps<{
@@ -9,7 +10,7 @@ const props = defineProps<{
   error?: string
   preview?: string
 }>()
-defineEmits<{ configure: [] }>()
+defineEmits<{ configure: []; stop: []; retry: [] }>()
 
 const method = defineModel<'ai' | 'upload'>('method', { required: true })
 const brief = defineModel<string>('brief', { required: true })
@@ -23,6 +24,31 @@ const fileNote = ref('')
 const skillMenuOpen = ref(false)
 const hoveredSkillId = ref('')
 const accept = '.txt,.md,.docx,.pdf'
+
+const execStage = computed(() => {
+  if (!props.busy) return -1
+  const len = (props.preview || '').length
+  if (len === 0) return 0
+  if (len < 120) return 1
+  if (len < 420) return 2
+  return 3
+})
+
+const execSteps = computed(() =>
+  locale.value === 'en'
+    ? [
+        { title: 'Sanitizing Input', desc: 'Scanning hidden text & prompt injections' },
+        { title: 'Routing Skill & Policy', desc: activeSkill.value ? `${activeSkill.value.name} Skill + 51 rules` : 'Matching domain skill & corporate policies' },
+        { title: 'Drafting Clauses', desc: 'Streaming structured contract clauses' },
+        { title: 'Checking [TBD] Facts', desc: 'Flagging missing commercial terms' },
+      ]
+    : [
+        { title: '输入解析与安全清洗', desc: '扫描隐藏文本与异常指令' },
+        { title: '路由领域 Skill 与制度', desc: activeSkill.value ? `${activeSkill.value.name} Skill · 51 条制度红线` : '匹配适用合同技能包与公司制度' },
+        { title: '流式起草结构化条款', desc: '按必备骨架逐条生成正文' },
+        { title: '核查待确认商业事实', desc: '标注缺失项 [TBD] 防编造' },
+      ],
+)
 
 const autoMatchedSkill = computed<ContractSkill | null>(() => {
   const haystack = `${brief.value || ''} ${source.value?.name || ''}`.toLowerCase()
@@ -96,7 +122,12 @@ function chooseSource(event: Event) {
         <p>{{ method === 'ai' ? '描述交易要点或上传已有合同，智能体自动匹配公司制度起草条款' : '支持 PDF / DOCX / TXT / MD，自动留存原件并执行输入层安全扫描' }}</p>
       </header>
 
-      <div v-if="error" class="fs-error" role="alert">{{ error }}</div>
+      <div v-if="error" class="fs-error fs-error-row" role="alert">
+        <span>{{ error }}</span>
+        <button type="button" class="fs-retry-btn" :disabled="busy" @click="$emit('retry')">
+          {{ locale === 'en' ? 'Retry' : '重试生成' }}
+        </button>
+      </div>
 
       <!-- Smoked Obsidian Frosted Glass Composer Box -->
       <div class="fs-composer">
@@ -281,15 +312,23 @@ function chooseSource(event: Event) {
 
           <div class="fs-controls">
             <button
-              v-if="online"
+              v-if="busy"
+              type="button"
+              class="fs-stop-btn"
+              @click="$emit('stop')"
+            >
+              <span class="fs-stop-sq" aria-hidden="true"></span>
+              <span>{{ locale === 'en' ? 'Stop' : '停止生成' }}</span>
+            </button>
+            <button
+              v-else-if="online"
               type="submit"
               class="fs-send-btn"
               :disabled="busy || (method === 'ai' ? !brief.trim() : !source)"
-              :title="busy ? '智能体处理中…' : method === 'ai' ? '生成合同草稿' : '整理合同'"
-              :aria-label="busy ? '智能体处理中' : method === 'ai' ? '生成合同草稿' : '整理合同'"
+              :title="method === 'ai' ? '生成合同草稿' : '整理合同'"
+              :aria-label="method === 'ai' ? '生成合同草稿' : '整理合同'"
             >
-              <span v-if="busy" class="fs-spinner" aria-hidden="true"></span>
-              <svg v-else viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
                 <path d="M10 15.5V4.5m0 0-4.2 4.2M10 4.5l4.2 4.2" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
             </button>
@@ -298,13 +337,34 @@ function chooseSource(event: Event) {
         </div>
       </div>
 
-      <!-- Live Streaming AI Preview (When Drafting) -->
-      <div v-if="busy && preview" class="fs-stream" role="status">
-        <div class="fs-stream-head">
-          <i aria-hidden="true"></i>
-          <span>智能体正在匹配公司制度并生成结构化条款…</span>
+      <!-- Live Execution Stepper + Streaming Preview (Bound to Real Stream State) -->
+      <div v-if="busy" class="fs-stream" role="status">
+        <div class="fs-exec-steps">
+          <div
+            v-for="(st, idx) in execSteps"
+            :key="st.title"
+            class="fs-exec-step"
+            :class="{ done: idx < execStage, active: idx === execStage }"
+          >
+            <span class="fs-exec-dot" aria-hidden="true">
+              <svg v-if="idx < execStage" width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4">
+                <path d="M3.5 8.5 6.5 11.5 12.5 4.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span v-else>{{ idx + 1 }}</span>
+            </span>
+            <div class="fs-exec-txt">
+              <strong>{{ st.title }}</strong>
+              <small>{{ st.desc }}</small>
+            </div>
+          </div>
         </div>
-        <p>{{ preview }}</p>
+        <div v-if="preview" class="fs-stream-body">
+          <div class="fs-stream-head">
+            <i aria-hidden="true"></i>
+            <span>{{ locale === 'en' ? 'Streaming structured contract clauses…' : '智能体正在匹配公司制度并流式生成条款…' }}</span>
+          </div>
+          <p>{{ preview }}</p>
+        </div>
       </div>
 
       <p class="fs-foot-note">内置三层风控防线 · 自动留存原件与公司制度出处</p>
@@ -322,6 +382,138 @@ function chooseSource(event: Event) {
   padding: 18px 20px 56px;
   color: #ffffff;
   font-family: "Inter", "PingFang SC", "Microsoft YaHei UI", -apple-system, sans-serif;
+}
+
+.fs-error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.fs-retry-btn {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fs-retry-btn:hover {
+  background: rgba(244, 63, 94, 0.28);
+}
+
+.fs-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  background: rgba(244, 63, 94, 0.16);
+  color: #fecdd3;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.fs-stop-btn:hover {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(251, 113, 133, 0.72);
+}
+
+.fs-stop-sq {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #fb7185;
+}
+
+.fs-exec-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fs-exec-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.fs-exec-step.active {
+  background: rgba(245, 166, 35, 0.10);
+  border-color: rgba(248, 196, 86, 0.42);
+}
+
+.fs-exec-step.done {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(52, 211, 153, 0.34);
+}
+
+.fs-exec-dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.fs-exec-step.active .fs-exec-dot {
+  background: #f59e0b;
+  color: #161006;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+}
+
+.fs-exec-step.done .fs-exec-dot {
+  background: rgba(16, 185, 129, 0.22);
+  color: #6ee7b7;
+}
+
+.fs-exec-txt {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.fs-exec-txt strong {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 700;
+}
+
+.fs-exec-txt small {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+  line-height: 1.35;
+}
+
+.fs-stream-body {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 720px) {
+  .fs-exec-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ==========================================================================

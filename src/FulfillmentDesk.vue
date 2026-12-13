@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import ApprovalOrbitBackdrop from './ApprovalOrbitBackdrop.vue'
-import type { Contract, Job } from './types'
+import { locale } from './i18n'
+import type { Contract, Job, Obligation } from './types'
 import { stateLabel, taskState } from './fulfillmentState'
 
 const props = defineProps<{ contracts: Contract[]; jobs: Job[]; page: string; busy: boolean }>()
@@ -9,13 +10,40 @@ const emit = defineEmits<{ open: [c: Contract, focus: string]; refresh: [] }>()
 
 const query = ref('')
 const filter = ref('')
+const viewMode = ref<'list' | 'timeline' | 'calendar'>('list')
+const urgencyFilter = ref<'' | 'today' | 'soon' | 'overdue' | 'candidate' | 'confirmed'>('')
+const calendarCursor = ref(new Date())
+
 watch(
   () => props.page,
   () => {
     query.value = ''
     filter.value = ''
+    urgencyFilter.value = ''
   },
 )
+
+function parseIsoDate(raw?: string): Date | null {
+  if (!raw) return null
+  const m = raw.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (!m) return null
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function daysFromToday(raw?: string): number | null {
+  const d = parseIsoDate(raw)
+  if (!d) return null
+  const now = new Date()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  return Math.round((d.getTime() - today.getTime()) / 86400000)
+}
+
+function parentLabel(c: Contract, item: Obligation): string {
+  if (!item.after) return ''
+  const p = c.obligations.find(o => o.id === item.after)
+  return p ? p.kind : item.after
+}
 
 const signed = computed(() => props.contracts.filter(c => c.status === 'signed'))
 const archived = computed(() => props.contracts.filter(c => c.status === 'archived'))
@@ -36,11 +64,153 @@ function matches(c: Contract, extra = '') {
 const entries = computed(() =>
   tasks.value.filter(({ c, item, state }) => {
     if (!matches(c, item.kind)) return false
-    if (!filter.value) return true
-    if (filter.value === '__active__') return ['ready', 'rectifying', 'rechecking'].includes(state)
-    return state === filter.value
+    if (filter.value) {
+      if (filter.value === '__active__') {
+        if (!['ready', 'rectifying', 'rechecking'].includes(state)) return false
+      } else if (state !== filter.value) return false
+    }
+    if (urgencyFilter.value === 'overdue') return state === 'overdue'
+    if (urgencyFilter.value === 'candidate') return state === 'candidate'
+    if (urgencyFilter.value === 'confirmed') return state !== 'candidate'
+    if (urgencyFilter.value === 'today') {
+      const diff = daysFromToday(item.deadline || item.due)
+      return state !== 'done' && diff !== null && diff === 0
+    }
+    if (urgencyFilter.value === 'soon') {
+      const diff = daysFromToday(item.deadline || item.due)
+      return state !== 'done' && diff !== null && diff >= 0 && diff <= 7
+    }
+    return true
   }),
 )
+
+const todayCount = computed(() => tasks.value.filter(t => t.state !== 'done' && daysFromToday(t.item.deadline || t.item.due) === 0).length)
+const soonCount = computed(() => tasks.value.filter(t => {
+  const diff = daysFromToday(t.item.deadline || t.item.due)
+  return t.state !== 'done' && diff !== null && diff >= 0 && diff <= 7
+}).length)
+const candidateCount = computed(() => tasks.value.filter(t => t.state === 'candidate').length)
+
+/* Timeline / Gantt Grouped by Contract */
+const timelineGroups = computed(() => {
+  const map = new Map<string, { contract: Contract; items: { c: Contract; item: Obligation; state: string; startPct: number; widthPct: number; depName: string; dateLabel: string }[] }>()
+  for (const row of entries.value) {
+    if (!map.has(row.c.id)) map.set(row.c.id, { contract: row.c, items: [] })
+    map.get(row.c.id)!.items.push({
+      ...row,
+      startPct: 0,
+      widthPct: 24,
+      depName: parentLabel(row.c, row.item),
+      dateLabel: row.item.deadline || row.item.due || (locale.value === 'en' ? 'Condition-triggered' : '条件触发'),
+    })
+  }
+  const allDates = entries.value.map(r => parseIsoDate(r.item.deadline || r.item.due)?.getTime()).filter((x): x is number => Boolean(x))
+  const minTs = allDates.length ? Math.min(...allDates) - 5 * 86400000 : Date.now()
+  const maxTs = allDates.length ? Math.max(...allDates) + 10 * 86400000 : Date.now() + 45 * 86400000
+  const span = Math.max(maxTs - minTs, 14 * 86400000)
+
+  for (const group of map.values()) {
+    const n = Math.max(group.items.length, 1)
+    group.items.forEach((it, idx) => {
+      const ts = parseIsoDate(it.item.deadline || it.item.due)?.getTime()
+      if (ts) {
+        const endPct = Math.min(96, Math.max(16, ((ts - minTs) / span) * 100))
+        const w = Math.min(26, Math.max(14, 100 / Math.max(n, 3)))
+        it.widthPct = w
+        it.startPct = Math.max(2, endPct - w)
+      } else {
+        const step = Math.min(72 / n, 18)
+        it.startPct = Math.min(74, 4 + idx * step)
+        it.widthPct = 22
+      }
+    })
+  }
+  return Array.from(map.values())
+})
+
+const timelineAxisTicks = computed(() => {
+  const allDates = entries.value.map(r => parseIsoDate(r.item.deadline || r.item.due)?.getTime()).filter((x): x is number => Boolean(x))
+  const minTs = allDates.length ? Math.min(...allDates) - 5 * 86400000 : Date.now()
+  const maxTs = allDates.length ? Math.max(...allDates) + 10 * 86400000 : Date.now() + 45 * 86400000
+  const span = Math.max(maxTs - minTs, 14 * 86400000)
+  return [0, 0.25, 0.5, 0.75, 1].map(ratio => {
+    const d = new Date(minTs + span * ratio)
+    return `${d.getMonth() + 1}/${d.getDate()}`
+  })
+})
+
+/* Calendar View */
+const calendarTitle = computed(() => {
+  const y = calendarCursor.value.getFullYear()
+  const m = calendarCursor.value.getMonth() + 1
+  return locale.value === 'en' ? `${y}-${String(m).padStart(2, '0')}` : `${y} 年 ${m} 月`
+})
+
+const calendarWeekdays = computed(() =>
+  locale.value === 'en' ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+)
+
+function shiftCalendarMonth(delta: number) {
+  const d = calendarCursor.value
+  calendarCursor.value = new Date(d.getFullYear(), d.getMonth() + delta, 1)
+}
+
+const calendarCells = computed(() => {
+  const y = calendarCursor.value.getFullYear()
+  const m = calendarCursor.value.getMonth()
+  const first = new Date(y, m, 1)
+  const offset = (first.getDay() + 6) % 7
+  const start = new Date(y, m, 1 - offset)
+  const now = new Date()
+  const todayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`
+
+  const byDay = new Map<string, typeof entries.value>()
+  for (const row of entries.value) {
+    const d = parseIsoDate(row.item.deadline || row.item.due)
+    if (!d) continue
+    const k = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+    if (!byDay.has(k)) byDay.set(k, [])
+    byDay.get(k)!.push(row)
+  }
+
+  return Array.from({ length: 35 }, (_, i) => {
+    const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)
+    const key = `${cur.getFullYear()}-${cur.getMonth()}-${cur.getDate()}`
+    return {
+      key,
+      day: cur.getDate(),
+      inMonth: cur.getMonth() === m,
+      isToday: key === todayKey,
+      items: byDay.get(key) || [],
+    }
+  })
+})
+
+const unscheduledEntries = computed(() => entries.value.filter(r => !parseIsoDate(r.item.deadline || r.item.due)))
+const showUnschedDone = ref(false)
+const expandedUnsched = ref<Record<string, boolean>>({})
+
+const unscheduledDoneCount = computed(() => unscheduledEntries.value.filter(u => u.state === 'done').length)
+const unscheduledActiveCount = computed(() => unscheduledEntries.value.length - unscheduledDoneCount.value)
+
+const unscheduledGroups = computed(() => {
+  const list = showUnschedDone.value ? unscheduledEntries.value : unscheduledEntries.value.filter(u => u.state !== 'done')
+  const map = new Map<string, { contract: Contract; items: typeof list }>()
+  for (const row of list) {
+    if (!map.has(row.c.id)) map.set(row.c.id, { contract: row.c, items: [] })
+    map.get(row.c.id)!.items.push(row)
+  }
+  return Array.from(map.values())
+})
+
+function isUnschedOpen(contractId: string, idx: number) {
+  if (contractId in expandedUnsched.value) return expandedUnsched.value[contractId]
+  return idx === 0
+}
+
+function toggleUnschedGroup(contractId: string, idx: number) {
+  expandedUnsched.value[contractId] = !isUnschedOpen(contractId, idx)
+}
 const files = computed(() => signed.value.filter(c => matches(c)))
 
 function archiveDate(c: Contract) {
@@ -124,8 +294,8 @@ function stateTone(state: string) {
           <input
             v-model="query"
             type="search"
-            aria-label="搜索履约记录"
-            :placeholder="page === 'fulfillment' ? '搜索任务、合同或相对方' : '搜索合同、编号或相对方'"
+            :aria-label="locale === 'en' ? 'Search fulfillment records' : '搜索履约记录'"
+            :placeholder="locale === 'en' ? (page === 'fulfillment' ? 'Search tasks, contracts, or counterparties' : 'Search contracts, IDs, or counterparties') : (page === 'fulfillment' ? '搜索任务、合同或相对方' : '搜索合同、编号或相对方')"
           />
         </label>
         <button type="button" class="op-refresh-btn" :disabled="busy" @click="emit('refresh')">刷新</button>
@@ -274,8 +444,43 @@ function stateTone(state: string) {
       </div>
     </section>
 
-    <!-- VIEW 1: 履约任务台账 (BoardUI Data Table + Status Filter Strip) -->
+    <!-- VIEW 1: 履约任务台账 (List / Gantt Timeline / Calendar Tri-View) -->
     <section v-if="page === 'fulfillment'" class="op-table-shell">
+      <div class="op-view-bar">
+        <div class="op-urgency-strip" role="group" :aria-label="locale === 'en' ? 'Quick urgency and type filter' : '快捷时间与类型筛选'">
+          <button type="button" class="op-u-chip" :class="{ on: urgencyFilter === '' }" @click="urgencyFilter = ''">
+            {{ locale === 'en' ? 'All' : '全部' }} <em>{{ tasks.length }}</em>
+          </button>
+          <button type="button" class="op-u-chip" :class="{ on: urgencyFilter === 'today' }" @click="urgencyFilter = urgencyFilter === 'today' ? '' : 'today'">
+            {{ locale === 'en' ? 'Due Today' : '今日待办' }} <em>{{ todayCount }}</em>
+          </button>
+          <button type="button" class="op-u-chip" :class="{ on: urgencyFilter === 'soon' }" @click="urgencyFilter = urgencyFilter === 'soon' ? '' : 'soon'">
+            {{ locale === 'en' ? 'Due in 7d' : '即将到期' }} <em>{{ soonCount }}</em>
+          </button>
+          <button type="button" class="op-u-chip danger" :class="{ on: urgencyFilter === 'overdue' }" @click="urgencyFilter = urgencyFilter === 'overdue' ? '' : 'overdue'">
+            {{ locale === 'en' ? 'Overdue' : '已逾期' }} <em>{{ overdueTaskCount }}</em>
+          </button>
+          <button type="button" class="op-u-chip gold" :class="{ on: urgencyFilter === 'candidate' }" @click="urgencyFilter = urgencyFilter === 'candidate' ? '' : 'candidate'">
+            {{ locale === 'en' ? 'AI Candidates' : 'AI 候选义务' }} <em>{{ candidateCount }}</em>
+          </button>
+          <button type="button" class="op-u-chip" :class="{ on: urgencyFilter === 'confirmed' }" @click="urgencyFilter = urgencyFilter === 'confirmed' ? '' : 'confirmed'">
+            {{ locale === 'en' ? 'Confirmed' : '已确认任务' }} <em>{{ tasks.length - candidateCount }}</em>
+          </button>
+        </div>
+
+        <div class="op-view-switch" role="tablist" :aria-label="locale === 'en' ? 'Fulfillment view switcher' : '履约视图切换'">
+          <button type="button" :class="{ on: viewMode === 'list' }" @click="viewMode = 'list'">
+            {{ locale === 'en' ? 'List' : '任务列表' }}
+          </button>
+          <button type="button" :class="{ on: viewMode === 'timeline' }" @click="viewMode = 'timeline'">
+            {{ locale === 'en' ? 'Timeline' : '甘特时间轴' }}
+          </button>
+          <button type="button" :class="{ on: viewMode === 'calendar' }" @click="viewMode = 'calendar'">
+            {{ locale === 'en' ? 'Calendar' : '日历视图' }}
+          </button>
+        </div>
+      </div>
+
       <div class="op-filter-bar" role="tablist" aria-label="按任务状态筛选">
         <button
           v-for="key in visibleStateKeys"
@@ -291,41 +496,172 @@ function stateTone(state: string) {
         </button>
       </div>
 
-      <table v-if="entries.length" v-row-spot class="op-table">
-        <thead>
-          <tr>
-            <th>履约义务</th>
-            <th>所属合同 / 相对方</th>
-            <th>状态</th>
-            <th>到期日期</th>
-            <th class="num">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="{ c, item, state } in entries" :key="c.id + item.id" class="op-tr fx-spot-row fx-row-emerald" @click="emit('open', c, item.id)">
-            <td>
-              <strong class="op-td-main">{{ item.kind }}</strong>
-            </td>
-            <td>
-              <div class="op-td-sub">
-                <span>{{ c.title }}</span>
-                <small>{{ c.party }}</small>
+      <!-- MODE A: Enhanced List View -->
+      <template v-if="viewMode === 'list'">
+        <table v-if="entries.length" v-row-spot class="op-table">
+          <thead>
+            <tr>
+              <th>履约义务</th>
+              <th>所属合同 / 相对方</th>
+              <th>状态</th>
+              <th>到期日期</th>
+              <th class="num">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="{ c, item, state } in entries" :key="c.id + item.id" class="op-tr fx-spot-row fx-row-emerald" @click="emit('open', c, item.id)">
+              <td>
+                <div class="op-td-sub">
+                  <div class="op-task-title-row">
+                    <strong class="op-td-main">{{ item.kind }}</strong>
+                    <span v-if="state === 'candidate'" class="op-ai-tag">{{ locale === 'en' ? 'AI Candidate' : 'AI 候选' }}</span>
+                    <span v-if="item.clause" class="op-clause-tag">{{ locale === 'en' ? `Clause ${item.clause}` : `第 ${item.clause} 条` }}</span>
+                  </div>
+                  <small v-if="parentLabel(c, item)" class="op-dep-hint">↳ {{ locale === 'en' ? 'Depends on:' : '前置条件：' }} {{ parentLabel(c, item) }}</small>
+                </div>
+              </td>
+              <td>
+                <div class="op-td-sub">
+                  <span>{{ c.title }}</span>
+                  <small>{{ c.party }}</small>
+                </div>
+              </td>
+              <td>
+                <span class="op-status-pill" :class="stateTone(state)"><i aria-hidden="true"></i>{{ stateLabel[state] }}</span>
+              </td>
+              <td>
+                <time class="op-td-date" :class="{ crimson: state === 'overdue' }">{{ item.deadline || item.due || '日期待定' }}</time>
+              </td>
+              <td class="num">
+                <button type="button" class="op-row-btn" @click.stop="emit('open', c, item.id)">查看任务 →</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div v-else class="op-empty">
+          <p>{{ tasks.length ? '没有符合筛选条件的任务。' : '签署义务加入计划后，会在这里显示。' }}</p>
+        </div>
+      </template>
+
+      <!-- MODE B: Gantt Timeline View with Dependency Connectors -->
+      <div v-else-if="viewMode === 'timeline'" class="op-gantt">
+        <div v-if="timelineGroups.length" class="op-gantt-wrap">
+          <div class="op-gantt-axis">
+            <div class="op-gantt-axis-label">{{ locale === 'en' ? 'Contract / Obligation' : '合同与履约义务' }}</div>
+            <div class="op-gantt-axis-ticks">
+              <span v-for="(tk, i) in timelineAxisTicks" :key="i">{{ tk }}</span>
+            </div>
+          </div>
+          <div v-for="grp in timelineGroups" :key="grp.contract.id" class="op-gantt-group">
+            <div class="op-gantt-ghead">
+              <strong>{{ grp.contract.title }}</strong>
+              <small>{{ grp.contract.party }} · {{ grp.items.length }} {{ locale === 'en' ? 'obligations' : '项义务' }}</small>
+            </div>
+            <div
+              v-for="row in grp.items"
+              :key="row.item.id"
+              class="op-gantt-row"
+              @click="emit('open', row.c, row.item.id)"
+            >
+              <div class="op-gantt-meta">
+                <div class="op-gantt-title">
+                  <span :title="row.item.kind">{{ row.item.kind }}</span>
+                  <em v-if="row.item.clause">{{ locale === 'en' ? `Cl.${row.item.clause}` : `第${row.item.clause}条` }}</em>
+                </div>
+                <small v-if="row.depName" class="op-gantt-dep" :title="row.depName"><em>↳ {{ locale === 'en' ? 'After:' : '依赖：' }}</em><span>{{ row.depName }}</span></small>
               </div>
-            </td>
-            <td>
-              <span class="op-status-pill" :class="stateTone(state)"><i aria-hidden="true"></i>{{ stateLabel[state] }}</span>
-            </td>
-            <td>
-              <time class="op-td-date" :class="{ crimson: state === 'overdue' }">{{ item.deadline || item.due || '日期待定' }}</time>
-            </td>
-            <td class="num">
-              <button type="button" class="op-row-btn" @click.stop="emit('open', c, item.id)">查看任务 →</button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <div v-else class="op-empty">
-        <p>{{ tasks.length ? '没有符合筛选条件的任务。' : '签署义务加入计划后，会在这里显示。' }}</p>
+              <div class="op-gantt-track">
+                <div
+                  class="op-gantt-bar"
+                  :class="stateTone(row.state)"
+                  :style="{ left: row.startPct + '%', width: row.widthPct + '%' }"
+                >
+                  <span v-if="row.depName" class="op-gantt-link-dot" aria-hidden="true"></span>
+                  <b>{{ row.dateLabel }}</b>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div v-else class="op-empty">
+          <p>{{ locale === 'en' ? 'No obligations match the current filter.' : '没有符合筛选条件的履约时间轴任务。' }}</p>
+        </div>
+      </div>
+
+      <!-- MODE C: Interactive Monthly Calendar View -->
+      <div v-else class="op-cal">
+        <div class="op-cal-head">
+          <strong>{{ calendarTitle }}</strong>
+          <div class="op-cal-nav">
+            <button type="button" @click="shiftCalendarMonth(-1)">‹</button>
+            <button type="button" @click="calendarCursor = new Date()">{{ locale === 'en' ? 'Today' : '本月' }}</button>
+            <button type="button" @click="shiftCalendarMonth(1)">›</button>
+          </div>
+        </div>
+        <div class="op-cal-grid">
+          <div v-for="w in calendarWeekdays" :key="w" class="op-cal-wd">{{ w }}</div>
+          <div
+            v-for="cell in calendarCells"
+            :key="cell.key"
+            class="op-cal-cell"
+            :class="{ muted: !cell.inMonth, today: cell.isToday }"
+          >
+            <span class="op-cal-day">{{ cell.day }}</span>
+            <div class="op-cal-events">
+              <button
+                v-for="ev in cell.items.slice(0, 3)"
+                :key="ev.c.id + ev.item.id"
+                type="button"
+                class="op-cal-pill"
+                :class="stateTone(ev.state)"
+                :title="`${ev.c.title} · ${ev.item.kind}`"
+                @click="emit('open', ev.c, ev.item.id)"
+              >
+                {{ ev.item.kind }}
+              </button>
+              <span v-if="cell.items.length > 3" class="op-cal-more">+{{ cell.items.length - 3 }}</span>
+            </div>
+          </div>
+        </div>
+        <div v-if="unscheduledEntries.length" class="op-cal-unsched">
+          <div class="op-cal-uhead">
+            <div class="op-cal-utitle">
+              <strong>{{ locale === 'en' ? 'Condition-Triggered & Unscheduled Obligations' : '条件触发 / 日期待定任务' }}</strong>
+              <span>{{ locale === 'en' ? `${unscheduledActiveCount} active · ${unscheduledDoneCount} completed` : `待处理 ${unscheduledActiveCount} 项 · 已完成 ${unscheduledDoneCount} 项` }}</span>
+            </div>
+            <label v-if="unscheduledDoneCount > 0" class="op-cal-utoggle">
+              <input v-model="showUnschedDone" type="checkbox" />
+              <span>{{ locale === 'en' ? `Show completed (${unscheduledDoneCount})` : `显示已完成 (${unscheduledDoneCount})` }}</span>
+            </label>
+          </div>
+
+          <div v-if="unscheduledGroups.length" class="op-cal-ugroups">
+            <div v-for="(grp, gIdx) in unscheduledGroups" :key="grp.contract.id" class="op-cal-ugroup">
+              <button type="button" class="op-cal-ughead" @click="toggleUnschedGroup(grp.contract.id, gIdx)">
+                <span class="op-cal-ucaret" :class="{ open: isUnschedOpen(grp.contract.id, gIdx) }">▸</span>
+                <strong>{{ grp.contract.title }}</strong>
+                <small>{{ grp.contract.party }}</small>
+                <em>{{ grp.items.length }} {{ locale === 'en' ? 'items' : '项' }}</em>
+              </button>
+              <div v-if="isUnschedOpen(grp.contract.id, gIdx)" class="op-cal-ugrid">
+                <button
+                  v-for="u in grp.items"
+                  :key="u.item.id"
+                  type="button"
+                  class="op-cal-urow"
+                  :class="stateTone(u.state)"
+                  @click="emit('open', u.c, u.item.id)"
+                >
+                  <i class="op-cal-udot" aria-hidden="true"></i>
+                  <span class="op-cal-uname">{{ u.item.kind }}</span>
+                  <span v-if="u.item.clause" class="op-cal-uclause">{{ locale === 'en' ? `Cl.${u.item.clause}` : `第${u.item.clause}条` }}</span>
+                  <span class="op-cal-ustate">{{ stateLabel[u.state] }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <p v-else class="op-cal-uempty">{{ locale === 'en' ? 'All condition-triggered obligations are completed.' : '所有条件触发任务均已完成。' }}</p>
+        </div>
       </div>
     </section>
 
@@ -952,7 +1288,622 @@ function stateTone(state: string) {
   color: #ffffff;
 }
 
+.op-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.op-urgency-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.op-u-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+}
+
+.op-u-chip em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+.op-u-chip.on {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #a7f3d0;
+}
+
+.op-u-chip.danger.on {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+
+.op-u-chip.gold.on {
+  background: rgba(245, 166, 35, 0.16);
+  border-color: rgba(248, 196, 86, 0.45);
+  color: #fde68a;
+}
+
+.op-view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(8, 10, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.op-view-switch button {
+  padding: 5px 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.op-view-switch button.on {
+  background: rgba(16, 185, 129, 0.22);
+  color: #a7f3d0;
+}
+
+.op-task-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.op-ai-tag {
+  font-size: 10px;
+  font-weight: 750;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background: rgba(245, 166, 35, 0.16);
+  border: 1px solid rgba(248, 196, 86, 0.36);
+  color: #fde68a;
+}
+
+.op-clause-tag {
+  font-size: 10px;
+  font-weight: 650;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.68);
+}
+
+.op-dep-hint {
+  color: rgba(94, 234, 212, 0.76) !important;
+  font-size: 11px !important;
+}
+
+/* Gantt Timeline View */
+.op-gantt {
+  padding: 16px 18px 20px;
+}
+
+.op-gantt-wrap {
+  display: grid;
+  gap: 16px;
+}
+
+.op-gantt-axis {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.5);
+  font-weight: 650;
+}
+
+.op-gantt-axis-ticks {
+  display: flex;
+  justify-content: space-between;
+}
+
+.op-gantt-group {
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(10, 12, 17, 0.56);
+  overflow: hidden;
+}
+
+.op-gantt-ghead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.op-gantt-ghead strong {
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.op-gantt-ghead small {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.op-gantt-row {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.op-gantt-row:last-child {
+  border-bottom: none;
+}
+
+.op-gantt-row:hover {
+  background: rgba(52, 211, 153, 0.06);
+}
+
+.op-gantt-meta {
+  min-width: 0;
+  overflow: hidden;
+  display: grid;
+  gap: 3px;
+}
+
+.op-gantt-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+}
+
+.op-gantt-title span {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op-gantt-title em {
+  flex: none;
+  font-style: normal;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.op-gantt-dep {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10.5px;
+  color: rgba(94, 234, 212, 0.78);
+}
+
+.op-gantt-dep em {
+  flex: none;
+  font-style: normal;
+}
+
+.op-gantt-dep span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.op-gantt-track {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  height: 28px;
+  border-radius: 7px;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.025) 0px,
+    rgba(255, 255, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 25%
+  );
+}
+
+.op-gantt-bar {
+  position: absolute;
+  top: 2px;
+  height: 24px;
+  border-radius: 6px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(16, 185, 129, 0.24);
+  border: 1px solid rgba(52, 211, 153, 0.52);
+  color: #a7f3d0;
+}
+
+.op-gantt-bar.crimson {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.56);
+  color: #fecdd3;
+}
+
+.op-gantt-bar.amber,
+.op-gantt-bar.gold {
+  background: rgba(245, 166, 35, 0.22);
+  border-color: rgba(248, 196, 86, 0.52);
+  color: #fde68a;
+}
+
+.op-gantt-bar.done {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.op-gantt-link-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5eead4;
+}
+
+/* Monthly Calendar View */
+.op-cal {
+  padding: 16px 18px 20px;
+  display: grid;
+  gap: 14px;
+}
+
+.op-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.op-cal-head strong {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.op-cal-nav {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.op-cal-nav button {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.op-cal-nav button:hover {
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
+}
+
+.op-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.op-cal-wd {
+  padding: 8px 10px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.op-cal-cell {
+  min-height: 92px;
+  padding: 7px 8px;
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(12, 14, 20, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.op-cal-cell.muted {
+  opacity: 0.36;
+}
+
+.op-cal-cell.today {
+  background: rgba(16, 185, 129, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.45);
+}
+
+.op-cal-day {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.op-cal-events {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.op-cal-pill {
+  width: 100%;
+  text-align: left;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+  font-size: 10.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.op-cal-pill.crimson {
+  background: rgba(244, 63, 94, 0.18);
+  border-color: rgba(251, 113, 133, 0.42);
+  color: #fecdd3;
+}
+
+.op-cal-pill.amber,
+.op-cal-pill.gold {
+  background: rgba(245, 166, 35, 0.16);
+  border-color: rgba(248, 196, 86, 0.42);
+  color: #fde68a;
+}
+
+.op-cal-pill.done {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.op-cal-more {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.op-cal-unsched {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(12, 14, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 12px;
+}
+
+.op-cal-uhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.op-cal-utitle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.op-cal-utitle strong {
+  font-size: 13px;
+  color: #ffffff;
+}
+
+.op-cal-utitle span {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.op-cal-utoggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.68);
+  cursor: pointer;
+}
+
+.op-cal-ugroups {
+  display: grid;
+  gap: 8px;
+}
+
+.op-cal-ugroup {
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.02);
+  overflow: hidden;
+}
+
+.op-cal-ughead {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: none;
+  background: rgba(255, 255, 255, 0.025);
+  color: #ffffff;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.op-cal-ughead:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.op-cal-ucaret {
+  display: inline-block;
+  color: rgba(255, 255, 255, 0.5);
+  transition: transform 0.16s ease;
+}
+
+.op-cal-ucaret.open {
+  transform: rotate(90deg);
+  color: #5eead4;
+}
+
+.op-cal-ughead strong {
+  font-weight: 700;
+}
+
+.op-cal-ughead small {
+  color: rgba(255, 255, 255, 0.46);
+  font-size: 11.5px;
+}
+
+.op-cal-ughead em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.op-cal-ugrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.op-cal-urow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(15, 18, 26, 0.75);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.op-cal-urow:hover {
+  border-color: rgba(52, 211, 153, 0.42);
+  background: rgba(16, 185, 129, 0.08);
+}
+
+.op-cal-udot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.op-cal-urow.crimson .op-cal-udot { background: #fb7185; }
+.op-cal-urow.amber .op-cal-udot,
+.op-cal-urow.gold .op-cal-udot { background: #f59e0b; }
+.op-cal-urow.done .op-cal-udot { background: rgba(255, 255, 255, 0.3); }
+.op-cal-urow.done { opacity: 0.62; }
+
+.op-cal-uname {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.op-cal-uclause {
+  flex: none;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.op-cal-ustate {
+  flex: none;
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.52);
+}
+
+.op-cal-uempty {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
 @media (max-width: 960px) {
+  .op-cal-ugrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .op-gantt-axis,
+  .op-gantt-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
   .op-kpi-strip.cols-4,
   .op-kpi-strip.cols-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));

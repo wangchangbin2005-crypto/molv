@@ -1,7 +1,7 @@
 import {serviceMessage} from './serviceMessage'
 
-export async function streamRequest<T>(url:string, body:unknown, preview:(text:string)=>void):Promise<T>{
-  const response=await fetch('/api'+url+'/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+export async function streamRequest<T>(url:string, body:unknown, preview:(text:string)=>void, signal?:AbortSignal):Promise<T>{
+  const response=await fetch('/api'+url+'/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal})
   if(!response.ok||!response.body){
     const err=await response.json().catch(()=>({}))
     throw new Error(serviceMessage(typeof err.detail==='string'?err.detail:'生成请求失败'))

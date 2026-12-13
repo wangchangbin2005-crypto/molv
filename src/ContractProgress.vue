@@ -1,16 +1,74 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { locale } from './i18n'
 import type { Contract, Role } from './types'
 
-const props = defineProps<{ contract: Contract }>()
+const props = defineProps<{ contract: Contract; viewerRole?: Role }>()
+const emit = defineEmits<{ navigate: [target: string] }>()
 
-const lanes: { name: string; role: Role }[] = [
-  { name: '草拟与修订', role: 'owner' },
-  { name: '法务审查', role: 'reviewer' },
-  { name: '合同审批', role: 'approver' },
-  { name: '签署登记', role: 'owner' },
-  { name: '履约移交', role: 'operator' },
+const lanes: { key: string; name: string; enName: string; role: Role; events: string[] }[] = [
+  { key: 'draft', name: '草拟与修订', enName: 'Drafting & Revision', role: 'owner', events: ['create', 'save_draft', 'agent_draft', 'submit', 'withdraw', 'accept', 'accept_return'] },
+  { key: 'review', name: '法务审查', enName: 'Legal Review', role: 'reviewer', events: ['review', 'manual_review', 'save_review_clause', 'check_previous_issue', 'handoff_suggestions', 'complete_return'] },
+  { key: 'approval', name: '合同审批', enName: 'Commercial Approval', role: 'approver', events: ['approve', 'return_approval'] },
+  { key: 'sign', name: '双方签署', enName: 'Dual Signing', role: 'owner', events: ['sign', 'cancel_signing', 'reopen_approved'] },
+  { key: 'fulfill', name: '履约归档', enName: 'Fulfillment & Archive', role: 'operator', events: ['import_obligations', 'confirm_empty_plan', 'confirm_manual_plan', 'activate', 'complete', 'archive'] },
 ]
+
+const selectedStage = ref<number | null>(null)
+
+function shortTime(iso?: string) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${m}/${day} ${hh}:${mm}`
+}
+
+function stageEvents(index: number) {
+  const keys = lanes[index]?.events || []
+  return (props.contract.events || []).filter(e => keys.includes(e.event)).reverse()
+}
+
+function stageTimestamp(index: number) {
+  const evs = stageEvents(index)
+  return evs.length ? shortTime(evs[0].at) : ''
+}
+
+const returnHistory = computed(() =>
+  (props.contract.events || [])
+    .filter(e => ['handoff_suggestions', 'return_approval', 'reopen_approved'].includes(e.event))
+    .map(e => ({
+      at: shortTime(e.at),
+      version: e.version || 1,
+      source: e.event === 'return_approval' ? (locale.value === 'en' ? 'Approver Return' : '审批退回') : e.event === 'reopen_approved' ? (locale.value === 'en' ? 'Pre-Sign Reopen' : '签前退回修订') : (locale.value === 'en' ? 'Legal Return' : '法务退回修订'),
+      reason: e.reason || '',
+    })),
+)
+
+const latestEvent = computed(() => (props.contract.events || []).at(-1) || null)
+const latestVersion = computed(() => props.contract.versions.at(-1)?.number || props.contract.submitted || 1)
+const currentHandler = computed(() => {
+  if (voided.value) return locale.value === 'en' ? 'Closed (Voided)' : '已终止作废'
+  if (props.contract.status === 'archived') return locale.value === 'en' ? 'Archived' : '已闭环归档'
+  const lane = lanes[Math.min(Math.max(current.value, 0), lanes.length - 1)]
+  return props.contract.participants?.[lane.role] || (locale.value === 'en' ? lane.enName : roleNames[lane.role])
+})
+
+const directAction = computed<{ label: string; target: string } | null>(() => {
+  const s = props.contract.status
+  if (s === 'returned') return { label: locale.value === 'en' ? 'Open Revision Desk →' : '前往修改修订 →', target: 'revision' }
+  if (s === 'draft') return { label: locale.value === 'en' ? 'Continue Drafting →' : '继续完善草稿 →', target: 'body' }
+  if (s === 'approved') return { label: locale.value === 'en' ? 'Go to E-Signing →' : '前往办理签署 →', target: 'sign' }
+  if (s === 'signed' || s === 'archived') return { label: locale.value === 'en' ? 'View Obligations →' : '查看履约事项 →', target: 'obligations' }
+  return null
+})
+
+function toggleStage(index: number) {
+  selectedStage.value = selectedStage.value === index ? null : index
+}
 
 const stepByState: Record<string, number> = {
   draft: 0, returned: 0, review: 1, approval: 2, approved: 3, signed: 4, archived: 5,
@@ -90,17 +148,45 @@ const hasMilestones = computed(() => Boolean(reviewed.value || decision.value ||
       <p>{{ contract.voided?.reason || '此合同已终止办理，后续流程已关闭。' }}</p>
     </article>
 
-    <!-- 5-Step Luminous Milestone Stepper -->
+    <!-- Logistics-Style Live Status Summary Strip -->
+    <div class="cp-summary-strip">
+      <div class="cp-sum-item">
+        <small>{{ locale === 'en' ? 'Current Handler' : '当前处理环节' }}</small>
+        <strong>{{ currentHandler }}</strong>
+      </div>
+      <div class="cp-sum-item">
+        <small>{{ locale === 'en' ? 'Active Version' : '当前版本' }}</small>
+        <strong>V{{ latestVersion }}<em v-if="contract.submitted && contract.submitted !== latestVersion"> · {{ locale === 'en' ? 'Submitted' : '送审' }} V{{ contract.submitted }}</em></strong>
+      </div>
+      <div class="cp-sum-item">
+        <small>{{ locale === 'en' ? 'Last Updated' : '上次更新' }}</small>
+        <strong>{{ latestEvent ? shortTime(latestEvent.at) : (locale === 'en' ? 'Just created' : '刚创建') }}</strong>
+      </div>
+      <div class="cp-sum-item">
+        <small>{{ locale === 'en' ? 'Return Cycles' : '退回修订轨迹' }}</small>
+        <strong>{{ returnHistory.length ? (locale === 'en' ? `${returnHistory.length} cycle(s)` : `${returnHistory.length} 次退回`) : (locale === 'en' ? 'Smooth pass' : '一次顺畅流转') }}</strong>
+      </div>
+      <button v-if="directAction" type="button" class="cp-direct-cta" @click="emit('navigate', directAction.target)">
+        {{ directAction.label }}
+      </button>
+    </div>
+
+    <!-- 5-Step Interactive Logistics Milestone Stepper -->
     <div class="cp-stepper">
       <div
         v-for="(step, index) in lanes"
-        :key="step.name"
-        class="cp-step"
+        :key="step.key"
+        class="cp-step clickable"
         :class="{
           done: !voided && index < current,
           active: !voided && index === current,
           upcoming: voided || index > current,
+          selected: selectedStage === index,
         }"
+        role="button"
+        tabindex="0"
+        @click="toggleStage(index)"
+        @keydown.enter.prevent="toggleStage(index)"
       >
         <div class="cp-step-track">
           <span class="cp-node">
@@ -112,11 +198,43 @@ const hasMilestones = computed(() => Boolean(reviewed.value || decision.value ||
           <span v-if="index < lanes.length - 1" class="cp-line" :class="{ filled: !voided && index < current }"></span>
         </div>
         <div class="cp-step-info">
-          <strong>{{ step.name }}</strong>
+          <strong>{{ locale === 'en' ? step.enName : step.name }}</strong>
           <small>{{ contract.participants?.[step.role] || roleNames[step.role] }}</small>
           <span class="cp-step-state">
-            {{ voided ? '已终止' : index === current ? '当前环节' : index < current ? '已完成' : '待流转' }}
+            <template v-if="stageTimestamp(index)">{{ stageTimestamp(index) }}</template>
+            <template v-else>{{ voided ? (locale === 'en' ? 'Voided' : '已终止') : index === current ? (locale === 'en' ? 'In Progress' : '当前环节') : index < current ? (locale === 'en' ? 'Done' : '已完成') : (locale === 'en' ? 'Pending' : '待流转') }}</template>
           </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Node Record Inspector (Click Any Stage Node Above) -->
+    <div v-if="selectedStage !== null" class="cp-node-drawer">
+      <div class="cp-drawer-head">
+        <strong>{{ locale === 'en' ? `${lanes[selectedStage].enName} · Stage Records` : `${lanes[selectedStage].name} · 阶段处理记录` }}</strong>
+        <button type="button" class="cp-drawer-close" @click="selectedStage = null">×</button>
+      </div>
+      <ul v-if="stageEvents(selectedStage).length" class="cp-drawer-list">
+        <li v-for="(ev, idx) in stageEvents(selectedStage)" :key="idx">
+          <span class="cp-drawer-ev">{{ eventNames[ev.event] || ev.event }}<em v-if="ev.version"> · V{{ ev.version }}</em></span>
+          <span v-if="ev.reason" class="cp-drawer-reason">{{ ev.reason }}</span>
+          <time>{{ ev.name || roleNames[ev.role] }} · {{ shortTime(ev.at) }}</time>
+        </li>
+      </ul>
+      <p v-else class="cp-drawer-empty">{{ locale === 'en' ? 'No recorded events for this stage yet.' : '该阶段暂无操作记录。' }}</p>
+    </div>
+
+    <!-- Independent Return Revision Branch Track -->
+    <div v-if="returnHistory.length" class="cp-return-branch">
+      <div class="cp-rb-label">
+        <i aria-hidden="true"></i>
+        <span>{{ locale === 'en' ? 'Return & Revision Branch' : '退回修订分支轨迹' }}</span>
+      </div>
+      <div class="cp-rb-nodes">
+        <div v-for="(rh, idx) in returnHistory" :key="idx" class="cp-rb-pill">
+          <strong>{{ rh.source }}</strong>
+          <span>V{{ rh.version }} → V{{ rh.version + 1 }}</span>
+          <time>{{ rh.at }}</time>
         </div>
       </div>
     </div>
@@ -368,6 +486,195 @@ const hasMilestones = computed(() => Boolean(reviewed.value || decision.value ||
 
 .cp-step.active .cp-step-state {
   color: #fcd388;
+}
+
+.cp-step.clickable {
+  cursor: pointer;
+  padding: 6px;
+  margin: -6px;
+  border-radius: 12px;
+  transition: background 0.16s ease;
+}
+
+.cp-step.clickable:hover,
+.cp-step.selected {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.cp-summary-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 24px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cp-sum-item {
+  display: grid;
+  gap: 2px;
+}
+
+.cp-sum-item small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.cp-sum-item strong {
+  font-size: 13.5px;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.cp-sum-item strong em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: #fcd388;
+  font-weight: 600;
+}
+
+.cp-direct-cta {
+  margin-left: auto;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid rgba(248, 196, 86, 0.45);
+  background: linear-gradient(135deg, rgba(245, 166, 35, 0.24), rgba(217, 119, 6, 0.18));
+  color: #ffe2a4;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cp-direct-cta:hover {
+  background: linear-gradient(135deg, rgba(245, 166, 35, 0.36), rgba(217, 119, 6, 0.28));
+}
+
+.cp-node-drawer {
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(16, 18, 26, 0.85);
+  border: 1px solid rgba(248, 196, 86, 0.26);
+  display: grid;
+  gap: 10px;
+}
+
+.cp-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #ffe2a4;
+}
+
+.cp-drawer-close {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 18px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.cp-drawer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.cp-drawer-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 12px;
+}
+
+.cp-drawer-ev {
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.cp-drawer-ev em {
+  font-style: normal;
+  color: #fcd388;
+}
+
+.cp-drawer-reason {
+  flex: 1 1 220px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.cp-drawer-list time {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.cp-drawer-empty {
+  margin: 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.48);
+}
+
+.cp-return-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(248, 196, 86, 0.36);
+  background: rgba(245, 166, 35, 0.06);
+}
+
+.cp-rb-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fcd388;
+}
+
+.cp-rb-label i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f59e0b;
+}
+
+.cp-rb-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-rb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(15, 17, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.cp-rb-pill strong {
+  color: #ffe2a4;
+}
+
+.cp-rb-pill time {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 10.5px;
 }
 
 /* Alert Callout */
