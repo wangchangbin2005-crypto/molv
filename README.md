@@ -2,19 +2,19 @@
 
 **Multi-Role Enterprise Contract Intelligence & Verifiable Risk Control Platform**
 
-MoLv is a full-stack enterprise contract lifecycle platform engineered to move AI agents beyond fragile chat prototypes into auditable, verifiable production workflows. By pairing an explicit **8-state finite state machine (FSM)**, **triple version-locking**, **input-layer prompt-injection defense**, and a **deterministic rule engine** with schema-constrained LLM clause review, MoLv ensures every contract revision, approval receipt, SHA-256 e-signature, and post-sign obligation remains traceable and tamper-proof.
+MoLv is a full-stack enterprise contract lifecycle platform engineered to move AI agents beyond fragile chat prototypes into auditable, verifiable engineering workflows. By pairing an explicit **8-state finite state machine (FSM)**, **triple version-locking**, **input-layer prompt-injection defense**, and a **deterministic rule engine** with structured-prompt LLM clause review, MoLv ensures every contract revision, approval receipt, SHA-256 document digest, and post-sign obligation remains traceable and tamper-evident.
 
 ---
 
 ## Key Engineering Highlights
 
 - **Three-Layer Zero-Trust AI Risk Defense**
-  1. **Defense 1 · Input Security Guard (`input_guard.py`)**: Scans uploaded DOCX/PDF files prior to LLM context entry, stripping white-on-white hidden clauses and prompt-injection payloads while preserving immutable raw artifacts.
-  2. **Defense 2 · Deterministic Rule Engine (`rule_checker.py`)**: Zero-hallucination scanner catching amount digit-vs-text mismatches, inverted date ranges, unfilled `[TBD]` placeholders, and statutory 20% deposit caps.
-  3. **Defense 3 · Schema-Constrained Semantic LLM (`model_stream.py`, `legal_stream.py`)**: Streaming SSE agent pipeline enforcing structured JSON output, forbidding fabricated facts, and binding every redline to exact clause anchors and corporate policy citations.
+  1. **Defense 1 · Input Security Guard (`input_guard.py`)**: Scans uploaded DOCX/PDF files during document ingestion, filtering hidden text and flagging potential prompt-injection attempts while preserving raw artifacts.
+  2. **Defense 2 · Deterministic Rule Engine (`rule_checker.py`)**: Rule-based scanner catching amount digit-vs-text mismatches, inverted date ranges, unfilled `[TBD]` placeholders, and statutory 20% deposit caps.
+  3. **Defense 3 · Structured-Prompt Semantic LLM (`model_stream.py`, `legal_stream.py`)**: Streaming SSE agent pipeline using structured JSON prompts that instruct the model to avoid unsupported claims and cite relevant clauses and corporate policies.
 - **8-State Lifecycle FSM & Triple Version-Locking (`workflow.py`)**
   - Strict role-isolated state transitions across **4 RBAC roles** (`Business Owner` → `Legal Reviewer` → `Approver` → `Fulfillment Lead`).
-  - Freezes drafts at **Lock 1 (Legal Pass)**, **Lock 2 (Approval Receipt + 72h E-Sign Digest)**, and **Lock 3 (SHA-256 Signed Final)**—eliminating "approve V1, sign V2" vulnerabilities.
+  - Freezes drafts at **Lock 1 (Legal Pass)**, **Lock 2 (Approval Receipt + 72h E-Sign Digest)**, and **Lock 3 (SHA-256 Digest Final)**—preventing "approve V1, sign V2" mismatches.
   - Any pre-sign edit automatically revokes active 72h e-sign links, bumps the version (`V2 → V3`), and forces full Legal + Approval re-signoff.
 - **Pluggable Domain Skills & Policy Playbook Flywheel (`skills/*.json`, `contract_skills.py`, `company_policy.py`)**
   - Decouples legal domain knowledge from core code via hot-pluggable JSON skills (Technical Service, Labor, Procurement, Software License, NDA) and **12 corporate legal policies (51 active redlines)** indexed with **SQLite FTS5**.
@@ -37,7 +37,7 @@ Combines deterministic rule alerts, side-by-side redline diff (`Submitted Text` 
 ![Legal Review Workbench](docs/images/shot_legal_case.jpg)
 
 ### Risk Analytics Dashboard & Policy Playbook Flywheel
-Quantifies real system quality: deterministic rule hits, AI direct adoption rate (`51.9%`), legal rewrite rate (`1.1%`), input-injection blocking, and composite Risk Health Score (`80/100`), with one-click promotion of legal rewrites back into the Corporate Clause Library.
+Project-testing telemetry across 24 review rounds involving 14 contracts (`183` reviewed items): `100` deterministic rule hits across 4 categories, `51.9%` AI direct acceptance (`95/183`), `1.1%` legal rewrite rate (`2/183`), input-injection flagging, and an `80/100` Internal Risk Health Score, with one-click promotion of legal rewrites back into the Corporate Clause Library.
 
 ![Risk Analytics Dashboard](docs/images/shot_risk_analytics.jpg)
 
@@ -74,8 +74,8 @@ Tracks post-sign execution KPIs, urgency quick-filters (`Due Today`, `Due in 7d`
 │ TIER 04 · MODELS (OpenAI-Compatible Hot-Swap Router)                       │
 │ DeepSeek · OpenAI · Qwen · Kimi · Zhipu · OpenRouter · Local Ollama        │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ TIER 05 · STORAGE (SQLite + FTS5 · Immutable Evidence Vault)               │
-│ Version Trees · Audit Metadata · Approval Receipts · SHA-256 Signatures    │
+│ TIER 05 · STORAGE (SQLite + FTS5 · Versioned Evidence Repository)          │
+│ Version Trees · Audit Metadata · Approval Receipts · SHA-256 Digests       │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -128,6 +128,8 @@ python verify_agent_flow.py
 
 ---
 
-## Author
+## Author & Project Attribution
 
 **Changbin Wang** · China University of Petroleum (East China) · `terrywang2005@yeah.net`
+
+*Solo Architect & Full-Stack Evolution — MoLv was independently architected and refactored from the earlier four-member Contract AI team project.*
