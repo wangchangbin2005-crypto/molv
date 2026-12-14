@@ -2,6 +2,8 @@
 
 **Multi-Role Enterprise Contract Intelligence & Verifiable Risk Control Platform**
 
+> 📄 **[View Full Engineering Portfolio (8-Page Visual Case Study, PDF)](docs/Changbin_Wang_Portfolio.pdf)**
+
 MoLv is a full-stack enterprise contract lifecycle platform engineered to move AI agents beyond fragile chat prototypes into auditable, verifiable engineering workflows. By pairing an explicit **8-state finite state machine (FSM)**, **triple version-locking**, **input-layer prompt-injection defense**, and a **deterministic rule engine** with structured-prompt LLM clause review, MoLv ensures every contract revision, approval receipt, SHA-256 document digest, and post-sign obligation remains traceable and tamper-evident.
 
 ---
